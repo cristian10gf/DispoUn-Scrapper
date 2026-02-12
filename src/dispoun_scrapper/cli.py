@@ -6,17 +6,22 @@ import os
 import sys
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 import typer
 
 from .logging_utils import configure_logging
 from .paths import default_runs_dir
+from .progress import try_create_rich_reporter
 from .settings import apply_overrides, env, load_json_file, resolve_default_config_path
 
 logger = logging.getLogger(__name__)
 
 app = typer.Typer(add_completion=True, no_args_is_help=True)
+
+
+if TYPE_CHECKING:
+    from .adapters import ScrapperAdapter
 
 
 def _now_id() -> str:
@@ -50,12 +55,12 @@ def ui(
     try:
         import streamlit.web.cli as stcli  # type: ignore[import-not-found]
     except ImportError as exc:
-        typer.echo("❌ Streamlit no está instalado. Instálalo con: uv sync --extra ui", err=True)
+        typer.echo("Streamlit no está instalado. Instálalo con: uv sync --extra ui", err=True)
         raise typer.Exit(1) from exc
 
     app_path = Path(__file__).parent / "ui" / "app.py"
     if not app_path.exists():
-        typer.echo(f"❌ No se encontró la app de UI en {app_path}", err=True)
+        typer.echo(f"No se encontró la app de UI en {app_path}", err=True)
         raise typer.Exit(1)
 
     argv = [
@@ -180,8 +185,23 @@ def run(
             logger.warning(f"No se pudo cargar config {config_path}: {e}")
 
     adapter = ScrapperAdapter(base)
-    stats = adapter.run()
-    typer.echo(json.dumps(stats, indent=2, ensure_ascii=False, default=str))
+    _run_with_progress(adapter, use_progress=not verbose)
+
+
+def _run_with_progress(adapter: ScrapperAdapter, *, use_progress: bool) -> None:
+    if not use_progress:
+        adapter.run()
+        return
+
+    reporter = try_create_rich_reporter()
+    if reporter is None:
+        adapter.run()
+        return
+
+    # reporter es un contexto Rich (start/stop)
+    with reporter:  # type: ignore[attr-defined]
+        adapter.progress = reporter  # type: ignore[assignment]
+        adapter.run()
 
 
 def app_main() -> None:
