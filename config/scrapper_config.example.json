@@ -1,0 +1,36 @@
+{
+  "api_url": "http://localhost:8000/api/v1",
+  "api_key": "b11e89f735db5a27a26556436d41e664adf722eae5266ebf5e48a6d16ef3883d",
+  "codigos_materias": ["IST", "MAT", "FIS"],
+  "batch_size": 500,
+  "timeout": 300,
+  "max_retries": 3,
+  "scrape_monitorias": true,
+  "send_to_api": true,
+  "save_local": true,
+  "output_dir": "logs/scrapper_runs",
+
+  "_comentarios": {
+    "codigos_materias": "Lista de códigos a scrapear, o 'ALL' para todos los 59 códigos",
+    "nrc_individual": "Para consultar un NRC específico (no envía a API)",
+    "batch_size": "Tamaño del lote para envíos a la API"
+  },
+
+  "_ejemplos": {
+    "scrapear_todo": {
+      "codigos_materias": "ALL"
+    },
+    "scrapear_ingenieria": {
+      "codigos_materias": ["IST", "ICI", "IIN", "IME", "IEL"]
+    },
+    "consulta_nrc": {
+      "nrc_individual": 12345,
+      "send_to_api": false
+    }
+  },
+  "advanced_options": {
+    "datos_periodo": "202630",
+    "datos_nivel": "PG",
+    "niveles": ["PR", "EX", "PG", "EC"]
+  }
+}
