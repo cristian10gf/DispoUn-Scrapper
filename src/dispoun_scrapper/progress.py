@@ -63,6 +63,7 @@ class ProgressReporter(Protocol):
         errores_total: int,
         inicio: datetime,
         fin: datetime,
+        horarios_file: str | None,
     ) -> None: ...
 
 
@@ -134,6 +135,7 @@ class NullProgressReporter:
         errores_total: int,
         inicio: datetime,
         fin: datetime,
+        horarios_file: str | None,
     ) -> None:
         return
 
@@ -178,6 +180,7 @@ def try_create_rich_reporter() -> ProgressReporter | None:
             self._task_monitorias: int | None = None
             self._task_send: int | None = None
             self._inicio: datetime | None = None
+            self._final_panel = None
 
             self._nrcs_total = 0
             self._horarios_total = 0
@@ -213,13 +216,16 @@ def try_create_rich_reporter() -> ProgressReporter | None:
             )
 
         def __enter__(self) -> Self:
-            self._progress.start()
             self._live.start()
             return self
 
         def __exit__(self, exc_type, exc, tb) -> None:  # type: ignore[no-untyped-def]
+            self._layout["progress"].update("")
+            self._layout["summary"].update("")
+            self._live.refresh()
             self._live.stop()
-            self._progress.stop()
+            if self._final_panel is not None:
+                self._console.print(self._final_panel)
 
         def _fields(self, *, detail: str) -> dict[str, str]:
             return {"detail": detail}
@@ -456,6 +462,7 @@ def try_create_rich_reporter() -> ProgressReporter | None:
             errores_total: int,
             inicio: datetime,
             fin: datetime,
+            horarios_file: str | None,
         ) -> None:
             self._set_totals(
                 nrcs_total=nrcs_total,
@@ -480,13 +487,16 @@ def try_create_rich_reporter() -> ProgressReporter | None:
             table.add_row("Inicio", f"[dim]{inicio.isoformat()}[/dim]")
             table.add_row("Fin", f"[dim]{fin.isoformat()}[/dim]")
             table.add_row("Duración", f"[magenta]{self._fmt_seconds(elapsed)}[/magenta]")
+            table.add_row(
+                "Archivo horarios",
+                f"[dim]{horarios_file or '-'}[/dim]",
+            )
 
-            panel = Panel(
+            self._final_panel = Panel(
                 table,
                 title="[bold magenta]Resumen de Ejecución[/bold magenta]",
                 border_style="cyan",
                 expand=False,
             )
-            self._console.print(panel)
 
     return RichProgressReporter()
