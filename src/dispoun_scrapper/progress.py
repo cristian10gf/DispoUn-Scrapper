@@ -181,6 +181,7 @@ def try_create_rich_reporter() -> ProgressReporter | None:
             self._task_send: int | None = None
             self._inicio: datetime | None = None
             self._final_panel = None
+            self._code_summaries: list[str] = []
 
             self._nrcs_total = 0
             self._horarios_total = 0
@@ -220,10 +221,11 @@ def try_create_rich_reporter() -> ProgressReporter | None:
             return self
 
         def __exit__(self, exc_type, exc, tb) -> None:  # type: ignore[no-untyped-def]
-            self._layout["progress"].update("")
-            self._layout["summary"].update("")
-            self._live.refresh()
+            # Vaciar el renderable para que Live no deje rastro al detenerse
+            self._live.update("")
             self._live.stop()
+            for line in self._code_summaries:
+                self._console.print(line)
             if self._final_panel is not None:
                 self._console.print(self._final_panel)
 
@@ -381,8 +383,8 @@ def try_create_rich_reporter() -> ProgressReporter | None:
 
             self._set_totals(nrcs_total=nrcs_total, horarios_total=horarios_total)
 
-            # Línea persistente por código (útil para revisiones rápidas)
-            self._console.print(
+            # Línea persistente por código (se imprime al final)
+            self._code_summaries.append(
                 f"[bold cyan]Código {codigo}:[/bold cyan] "
                 f"[green]{materias_con_horario}[/green]/[white]{materias_total}[/white] materias con horarios "
                 f"en [yellow]{self._fmt_seconds(elapsed_seconds)}[/yellow]"
