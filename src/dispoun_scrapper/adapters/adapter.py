@@ -42,6 +42,7 @@ class ScrapperAdapter:
             "total_horarios_generados": 0,
             "total_enviados": 0,
             "total_errores": 0,
+            "horarios_file": None,
             "inicio": self._inicio.isoformat(),
             "fin": None,
         }
@@ -325,7 +326,8 @@ class ScrapperAdapter:
             horarios_totales.extend(self.scrape_monitorias())
 
         if self.config.save_local and horarios_totales:
-            self.save_horarios_local(horarios_totales)
+            output_path = self.save_horarios_local(horarios_totales)
+            self.stats["horarios_file"] = str(output_path)
 
         if self.config.send_to_api and horarios_totales:
             stats_api = self.send_horarios(horarios_totales)
@@ -341,6 +343,7 @@ class ScrapperAdapter:
                     errores_total=int(self.stats.get("total_errores", 0)),
                     inicio=self._inicio,
                     fin=fin,
+                    horarios_file=self.stats.get("horarios_file"),
                 )
 
         self.stats["fin"] = datetime.now().isoformat()
