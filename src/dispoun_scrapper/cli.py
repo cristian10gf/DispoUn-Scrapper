@@ -6,7 +6,7 @@ import os
 import sys
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING, Annotated, Any
 
 import typer
 
@@ -188,20 +188,18 @@ def run(
     _run_with_progress(adapter, use_progress=not verbose)
 
 
-def _run_with_progress(adapter: ScrapperAdapter, *, use_progress: bool) -> None:
+def _run_with_progress(adapter: ScrapperAdapter, *, use_progress: bool) -> dict[str, Any]:
     if not use_progress:
-        adapter.run()
-        return
+        return adapter.run()
 
     reporter = try_create_rich_reporter()
     if reporter is None:
-        adapter.run()
-        return
+        return adapter.run()
 
     # reporter es un contexto Rich (start/stop)
     with reporter:  # type: ignore[attr-defined]
         adapter.progress = reporter  # type: ignore[assignment]
-        adapter.run()
+        return adapter.run()
 
 
 def app_main() -> None:
