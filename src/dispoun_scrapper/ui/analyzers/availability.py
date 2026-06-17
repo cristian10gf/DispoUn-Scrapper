@@ -10,19 +10,8 @@ from typing import Any
 
 import pandas as pd
 
+from .._constants import DIAS_ORDER
 from ..loaders import ScrapperData
-
-DIAS_NOMBRES = {
-    "L": "Lunes",
-    "M": "Martes",
-    "X": "Miércoles",
-    "J": "Jueves",
-    "V": "Viernes",
-    "S": "Sábado",
-    "D": "Domingo",
-}
-
-DIAS_ORDER = {"L": 0, "M": 1, "X": 2, "J": 3, "V": 4, "S": 5, "D": 6}
 
 
 class AvailabilityAnalyzer:
@@ -119,29 +108,22 @@ class AvailabilityAnalyzer:
             df_filtered = df_filtered[df_filtered["dia"] == dia]
 
         salones_info = []
-        salones = df_filtered["nombre_salon"].unique()
+        horas_dia = 15.5
 
-        for salon in salones:
-            salon_df = df_filtered[df_filtered["nombre_salon"] == salon]
-            bloque_salon = salon_df["nombre_bloque"].iloc[0] if len(salon_df) > 0 else "N/A"
+        for salon, salon_df in df_filtered.groupby("nombre_salon"):
+            bloque_salon = salon_df["nombre_bloque"].iloc[0]
 
-            total_horas_ocupadas = 0
-            for _, row in salon_df.iterrows():
-                try:
-                    h_inicio = self._parse_time(row["hora_inicio"])
-                    h_fin = self._parse_time(row["hora_fin"])
-                    if h_inicio and h_fin:
-                        total_horas_ocupadas += self._time_diff_minutes(h_inicio, h_fin) / 60
-                except Exception:
-                    continue
+            # Unión de intervalos por día — evita contar paralelos virtuales doble.
+            total_horas_ocupadas = sum(
+                self._union_minutes(day_df) / 60
+                for _, day_df in salon_df.groupby("dia")
+            )
 
-            horas_dia = 15.5
             dias_activos = salon_df["dia"].nunique() if not dia else 1
             horas_totales = horas_dia * dias_activos
-
-            porcentaje_ocupacion = (
-                (total_horas_ocupadas / horas_totales * 100) if horas_totales > 0 else 0
-            )
+            porcentaje_ocupacion = min(
+                100.0, total_horas_ocupadas / horas_totales * 100
+            ) if horas_totales > 0 else 0
 
             salones_info.append(
                 {
@@ -157,6 +139,30 @@ class AvailabilityAnalyzer:
         if not result.empty:
             result = result.sort_values("ocupacion_%", ascending=False)
         return result
+
+    @staticmethod
+    def _union_minutes(df: pd.DataFrame) -> int:
+        """Minutos totales de intervalos no solapados (merge de overlaps)."""
+        intervals = []
+        for _, row in df.iterrows():
+            t1 = AvailabilityAnalyzer._parse_time(row["hora_inicio"])
+            t2 = AvailabilityAnalyzer._parse_time(row["hora_fin"])
+            if t1 and t2:
+                intervals.append((t1.hour * 60 + t1.minute, t2.hour * 60 + t2.minute))
+        if not intervals:
+            return 0
+        intervals.sort()
+        merged_end = intervals[0][1]
+        total = intervals[0][1] - intervals[0][0]
+        for start, end in intervals[1:]:
+            if start < merged_end:
+                if end > merged_end:
+                    total += end - merged_end
+                    merged_end = end
+            else:
+                total += end - start
+                merged_end = end
+        return total
 
     def find_available_salons(
         self,
@@ -205,7 +211,13 @@ class AvailabilityAnalyzer:
                     }
                 )
 
-        return sorted(available_salons, key=lambda x: (x["bloque"], x["salon"]))
+        return sorted(
+            available_salons,
+            key=lambda x: (
+                str(x["bloque"]) if pd.notna(x["bloque"]) else "",
+                str(x["salon"]) if pd.notna(x["salon"]) else "",
+            ),
+        )
 
     @staticmethod
     def _parse_time(value: Any) -> time | None:
