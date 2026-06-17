@@ -15,7 +15,7 @@ from ..shared.models import NivelAcademico
 from ..shared.validators import validate_periodo as _validate_periodo
 
 console = Console()
-app = typer.Typer(no_args_is_help=True)
+app = typer.Typer(no_args_is_help=True, help="Monitorear cupos de NRCs en tiempo real.")
 
 _HTTP_TIMEOUT = 10.0
 
