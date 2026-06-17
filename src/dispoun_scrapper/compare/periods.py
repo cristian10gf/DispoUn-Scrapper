@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dispoun_scrapper.models import PeriodoAcademico
+from dispoun_scrapper.shared.models import PeriodoAcademico
 
 _SUFIJOS_REGULARES = {"10", "30"}
 
