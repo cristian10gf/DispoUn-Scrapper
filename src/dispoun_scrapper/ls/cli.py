@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 from collections import Counter, defaultdict
 from typing import Annotated
 
@@ -118,10 +119,8 @@ def _list_codigo(codigo: str, periodo: str, nivel: str) -> None:
         # Total available spots
         cupos_total = 0
         for m in nrcs_list:
-            try:
+            with contextlib.suppress(ValueError, TypeError):
                 cupos_total += int(m.get("cupos", 0) or 0)
-            except (ValueError, TypeError):
-                pass
         cupos_str = str(cupos_total) if cupos_total > 0 else "—"
 
         table.add_row(cod, nombre, top_profs, nrc_str, modalidad_str, cupos_str)
