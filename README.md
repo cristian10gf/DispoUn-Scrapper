@@ -4,12 +4,25 @@ Módulo para scraping de datos del sistema de registro de la Universidad Naciona
 
 ## Instalación
 
+### Con uv (recomendado)
+
 ```bash
 uv sync                   # dependencias base
 uv sync --extra dev       # + ruff / pytest
 uv sync --extra ui        # + Streamlit
 uv run dispoun-scrapper --help
 ```
+
+### Como herramienta global
+
+```bash
+uv tool install "dispoun-scrapper @ git+https://github.com/cristian10gf/DispoUn-Scrapper.git@v1.1.0"
+dispoun-scrapper --help
+```
+
+### Ejecutable (.exe) — sin Python
+
+Descarga `dispoun-scrapper.exe` desde [Releases](https://github.com/cristian10gf/DispoUn-Scrapper/releases) y ejecútalo directamente.
 
 ## Estructura
 
@@ -78,6 +91,7 @@ uv run dispoun-scrapper compare virtuales-grupo IST
 uv run dispoun-scrapper compare virtuales-materia ADM11003
 
 # Tendencia de días/modalidad/profesores en los últimos N semestres
+uv run dispoun-scrapper compare tendencia ADM11003 --semestres 4
 uv run dispoun-scrapper compare tendencia ADM11003 --nombre "Contabilidad Financiera" --semestres 4
 
 # Forzar scrape ignorando cache local
@@ -86,6 +100,8 @@ uv run dispoun-scrapper compare virtuales-grupo IST --force-scrape
 # Salida JSON
 uv run dispoun-scrapper compare virtuales-grupo IST --json
 ```
+
+Las tablas de `compare` muestran código de materia, nombre del día completo y columna de modalidad (virtual/presencial).
 
 ### `watch` — monitoreo en tiempo real
 
@@ -102,8 +118,9 @@ uv run dispoun-scrapper watch free 12345 --timeout 3.0
 uv run dispoun-scrapper watch free 12345 --periodo 202530
 ```
 
-Muestra: nombre de la materia, profesor, horario compacto `(dia hora)` y cupos disponibles
-en color (verde >10, amarillo <10, rojo ≤2) con el delta del último poll (`-- +1`, `-- -2`).
+Muestra: nombre de la materia, profesor, horario compacto `(dia hora)`, cupos disponibles
+en color (verde >10, amarillo <10, rojo ≤2) con el delta del último poll (`+1`, `-2`),
+tiempo transcurrido desde el inicio y tiempo desde el último cambio de cupos.
 
 ### `ui` — interfaz Streamlit
 
@@ -111,6 +128,9 @@ en color (verde >10, amarillo <10, rojo ≤2) con el delta del último poll (`--
 uv run dispoun-scrapper ui
 uv run dispoun-scrapper ui --data-file ~/.local/state/dispoun-scrapper/runs/.../horarios_*.json
 ```
+
+Incluye gráficas de franja horaria, duración de clases, cupos por materia y bloque,
+rankings de materias/grupos, etiqueta de NRCs virtuales y búsqueda con sugerencias reactivas.
 
 ## Variables de entorno
 
@@ -181,4 +201,4 @@ uv run ruff check .
 uv run pytest -q
 ```
 
-CI (GitHub Actions) corre `ruff` + `pytest` en cada push.
+CI (GitHub Actions) corre `ruff` + `pytest` en cada push. Los releases (tags `v*`) generan automáticamente un `.exe` via PyInstaller y lo publican en GitHub Releases.
