@@ -4,7 +4,7 @@ from datetime import date, time
 
 import pytest
 
-from dispoun_scrapper.adapters.transformer import DataTransformer
+from dispoun_scrapper.run.transformer import DataTransformer
 
 
 def test_parse_time_accepts_hhmm_and_hh_colon_mm() -> None:
@@ -61,9 +61,9 @@ def test_transform_materia_horarios_expands_days() -> None:
 
     horarios = DataTransformer.transform_materia_horarios(materia)
     assert len(horarios) == 3
-    assert {h["dia"] for h in horarios} == {"L", "X", "V"}
-    assert all(h["hora_inicio"] == time(6, 30) for h in horarios)
-    assert all(h["hora_fin"] == time(8, 0) for h in horarios)
+    assert {h.dia for h in horarios} == {"L", "X", "V"}
+    assert all(h.hora_inicio == time(6, 30) for h in horarios)
+    assert all(h.hora_fin == time(8, 0) for h in horarios)
 
 
 def test_transform_materia_horarios_skips_invalid_day_code() -> None:

@@ -5,7 +5,6 @@ Paquete instalable con CLI (`dispoun-scrapper`) y APIs programáticas.
 
 from __future__ import annotations
 
-from .adapters import APIClient, DataTransformer, ScrapperAdapter, ScrapperConfig
 from .core import (
     CODIGOS_MATERIAS,
     URL_MONITORIAS,
@@ -16,7 +15,9 @@ from .core import (
     getMonitorias,
     getnrcinfo,
 )
-from .utils import expand_dia_compuesto
+from .run import APIClient, DataTransformer, ScrapperAdapter, ScrapperConfig
+from .shared import expand_dia_compuesto
+from .shared.models import HorarioMateria, HorarioSimple
 
 __all__ = [
     "__version__",
@@ -33,6 +34,8 @@ __all__ = [
     "getmateriasinfo",
     "getnrcinfo",
     "expand_dia_compuesto",
+    "HorarioMateria",
+    "HorarioSimple",
 ]
 
 __version__ = "1.0.0"

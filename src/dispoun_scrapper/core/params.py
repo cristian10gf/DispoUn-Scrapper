@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from .constants import NIVELES
 
+if TYPE_CHECKING:
+    from ..models import NivelAcademico, PeriodoAcademico
 
-def get_nombre_periodo(datos_periodo: str) -> str:
+def get_nombre_periodo(datos_periodo: PeriodoAcademico) -> str:
     year = datos_periodo[:4]
     semestre_code = datos_periodo[4:]
 
@@ -16,7 +20,7 @@ def get_nombre_periodo(datos_periodo: str) -> str:
     return f"{semestre_nombre} {year}"
 
 
-def build_base_params(datos_periodo: str, datos_nivel: str) -> dict[str, str]:
+def build_base_params(datos_periodo: PeriodoAcademico, datos_nivel: NivelAcademico) -> dict[str, str]:
     return {
         "valida": "OK",
         "datos_periodo": datos_periodo,
@@ -26,9 +30,9 @@ def build_base_params(datos_periodo: str, datos_nivel: str) -> dict[str, str]:
     }
 
 
-def build_nrc_params(datos_periodo: str, datos_nivel: str) -> dict[str, str]:
+def build_nrc_params(datos_periodo: PeriodoAcademico, datos_nivel: NivelAcademico) -> dict[str, str]:
     return {"BtnNRC": "Buscar", **build_base_params(datos_periodo, datos_nivel)}
 
 
-def build_codigo_params(datos_periodo: str, datos_nivel: str) -> dict[str, str]:
+def build_codigo_params(datos_periodo: PeriodoAcademico, datos_nivel: NivelAcademico) -> dict[str, str]:
     return {"BtnCodigo": "Buscar", **build_base_params(datos_periodo, datos_nivel)}

@@ -10,7 +10,7 @@ import os
 import pandas as pd
 import streamlit as st
 
-from ..paths import default_runs_dir
+from ..infra.paths import default_runs_dir
 from .analyzers import AvailabilityAnalyzer, DistributionAnalyzer, ScheduleAnalyzer
 from .components.displays import (
     display_dataframe,

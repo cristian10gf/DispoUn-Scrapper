@@ -10,7 +10,7 @@ from typing import Any, ClassVar
 
 import pandas as pd
 
-from ...paths import default_runs_dir
+from ...infra.paths import default_runs_dir
 
 
 def deduplicate_records(data: list[dict[str, Any]]) -> list[dict[str, Any]]:

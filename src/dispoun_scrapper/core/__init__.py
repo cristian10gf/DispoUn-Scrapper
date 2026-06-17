@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from .scrapper_v2 import (
+from .constants import (
     CODIGOS_MATERIAS,
     DEFAULT_NIVEL,
     DEFAULT_PERIODO,
@@ -8,15 +8,11 @@ from .scrapper_v2 import (
     URL_MONITORIAS,
     URL_NRCINFO,
     V2_NRCINFO,
-    build_base_params,
-    build_codigo_params,
-    build_nrc_params,
     dias,
-    get_nombre_periodo,
-    getmateriasinfo,
-    getMonitorias,
-    getnrcinfo,
 )
+from .params import build_base_params, build_codigo_params, build_nrc_params, get_nombre_periodo
+from .sara import getMonitorias
+from .sia import getmateriasinfo, getnrcinfo
 
 __all__ = [
     "CODIGOS_MATERIAS",

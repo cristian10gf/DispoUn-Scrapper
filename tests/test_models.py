@@ -5,7 +5,7 @@ from datetime import date, time
 import pytest
 from pydantic import ValidationError
 
-from dispoun_scrapper.models import HorarioMateria, HorarioSimple
+from dispoun_scrapper.shared.models import HorarioMateria, HorarioSimple
 
 
 def _horario_materia_kwargs(**overrides):
