@@ -6,28 +6,100 @@ Widgets para mostrar tablas, métricas y gráficos.
 
 from typing import Any
 
+import altair as alt
 import pandas as pd
 import streamlit as st
 
-DIAS_NOMBRES = {
-    "L": "Lunes",
-    "M": "Martes",
-    "X": "Miércoles",
-    "J": "Jueves",
-    "V": "Viernes",
-    "S": "Sábado",
-    "D": "Domingo",
-}
+from .._constants import DIAS_NOMBRES, es_virtual_df, es_virtual_nrc
+
+
+def display_grupos_comparison(schedule: pd.DataFrame, title: str = "📊 Comparación de Grupos"):
+    """Compara los NRC/grupos de una materia por ocupación y disponibilidad."""
+    if schedule.empty or not {"nrc", "matriculados"}.issubset(schedule.columns):
+        return
+    cols = ["nrc", "nombre_materia", "grupo", "profesor", "matriculados", "cupos", "modalidad"]
+    cols = [c for c in cols if c in schedule.columns]
+    grupos = schedule.drop_duplicates(subset="nrc")[cols].copy()
+    # Marca virtual por NRC: True si cualquier sesión del NRC cumple la regla.
+    virt_cols = [c for c in ["nrc", "modalidad", "nombre_salon", "dia"] if c in schedule.columns]
+    virtual_por_nrc = (
+        schedule[virt_cols]
+        .assign(virt=es_virtual_df(schedule))
+        .groupby("nrc")["virt"]
+        .any()
+    )
+    grupos["virtual"] = grupos["nrc"].map(virtual_por_nrc).fillna(False)
+    grupos["virtual"] = grupos["virtual"].map({True: "🌐 Sí", False: ""})
+    # `cupos` del SIA = disponibles; capacidad = matriculados + disponibles.
+    grupos["matriculados"] = grupos["matriculados"].fillna(0)
+    grupos["disponibles"] = grupos.get("cupos", 0).fillna(0)
+    grupos["capacidad"] = grupos["matriculados"] + grupos["disponibles"]
+    grupos["ocupacion_%"] = (
+        grupos["matriculados"] / grupos["capacidad"].replace(0, 1) * 100
+    ).round(1)
+    grupos["nrc"] = grupos["nrc"].astype("Int64")
+    grupos = grupos.drop(columns=["cupos"], errors="ignore").sort_values("ocupacion_%", ascending=False)
+
+    # Etiqueta legible para el eje Y del chart: "MATERIA · G01 (NRC 1234)"
+    grupos["etiqueta"] = (
+        grupos.get("nombre_materia", pd.Series("", index=grupos.index)).fillna("").str[:25]
+        + " · G"
+        + grupos["grupo"].astype(str).str.zfill(2)
+        + " (NRC "
+        + grupos["nrc"].astype(str)
+        + ")"
+    )
+
+    st.subheader(title)
+    c1, c2, c3 = st.columns(3, border=True)
+    c1.metric("Grupos", len(grupos))
+    c2.metric("Cupos Disponibles", int(grupos["disponibles"].sum()))
+    llenos = int((grupos["disponibles"] == 0).sum())
+    c3.metric("Grupos Llenos", llenos, delta=None if not llenos else "sin cupo", delta_color="off")
+
+    chart = (
+        alt.Chart(grupos)
+        .transform_fold(["matriculados", "disponibles"], as_=["tipo", "valor"])
+        .mark_bar()
+        .encode(
+            x=alt.X("valor:Q", title="Estudiantes", stack="zero"),
+            y=alt.Y("etiqueta:N", title="", sort="-x"),
+            color=alt.Color(
+                "tipo:N",
+                title="",
+                scale=alt.Scale(domain=["matriculados", "disponibles"], range=["#FF6B6B", "#4ECDC4"]),
+            ),
+            tooltip=[
+                alt.Tooltip("etiqueta:N", title="Grupo"),
+                alt.Tooltip("profesor:N", title="Profesor"),
+                alt.Tooltip("matriculados:Q", title="Matriculados"),
+                alt.Tooltip("disponibles:Q", title="Disponibles"),
+                alt.Tooltip("ocupacion_%:Q", title="Ocupación %"),
+            ],
+        )
+        .properties(height=max(120, 40 * len(grupos)))
+    )
+    st.altair_chart(chart)
+
+    tabla = grupos.drop(columns=["etiqueta"], errors="ignore")
+    st.dataframe(
+        tabla,
+        hide_index=True,
+        column_config={
+            "ocupacion_%": st.column_config.ProgressColumn(
+                "Ocupación", format="%.0f%%", min_value=0, max_value=100
+            ),
+        },
+    )
 
 
 def display_metric_cards(metrics: dict[str, Any], columns: int = 4):
-    cols = st.columns(columns)
-
-    for idx, (name, value) in enumerate(metrics.items()):
-        col_idx = idx % columns
-        with cols[col_idx]:
-            display_name = name.replace("_", " ").title()
-            st.metric(display_name, value)
+    items = list(metrics.items())
+    for start in range(0, len(items), columns):
+        row = items[start : start + columns]
+        cols = st.columns(columns, border=True)
+        for col, (name, value) in zip(cols, row, strict=False):
+            col.metric(name.replace("_", " ").title(), value)
 
 
 def display_dataframe(
@@ -49,7 +121,6 @@ def display_dataframe(
         df["dia"] = df["dia"].map(lambda x: DIAS_NOMBRES.get(x, x))
 
     df_kwargs: dict[str, Any] = {
-        "use_container_width": True,
         "hide_index": hide_index,
     }
     if height is not None:
@@ -75,6 +146,7 @@ def display_horario_salon(horarios: pd.DataFrame, salon: str, bloque: str | None
         display_calendar_view(horarios, title="", show_legend=True)
 
     with tabs[1]:
+        virt_mask_sal = es_virtual_df(horarios) if not horarios.empty else pd.Series([], dtype=bool)
         for dia_code in ["L", "M", "X", "J", "V", "S"]:
             dia_horarios = horarios[horarios["dia"] == dia_code]
             if dia_horarios.empty:
@@ -82,14 +154,13 @@ def display_horario_salon(horarios: pd.DataFrame, salon: str, bloque: str | None
 
             dia_nombre = DIAS_NOMBRES.get(dia_code, dia_code)
             with st.expander(f"📅 {dia_nombre} ({len(dia_horarios)} clases)", expanded=True):
-                for _, row in dia_horarios.iterrows():
+                for idx, row in dia_horarios.iterrows():
+                    virt_icon = " 🌐" if virt_mask_sal.get(idx, False) else ""
                     st.markdown(
-                        f"""
-                        **{row['hora_inicio']} - {row['hora_fin']}**
-                        📚 {row['nombre_materia']}
-                        👤 {row['profesor']}
-                        🔢 NRC: {row['nrc']} | Grupo: {row['grupo']}
-                        """
+                        f"**{row['hora_inicio']} - {row['hora_fin']}**{virt_icon}  \n"
+                        f"📚 {row['nombre_materia']}  \n"
+                        f"👤 {row['profesor']}  \n"
+                        f"🔢 NRC: {row['nrc']} | Grupo: {row['grupo']}"
                     )
                     st.divider()
 
@@ -121,6 +192,7 @@ def display_horario_profesor(
         display_calendar_view(horarios, title="", show_legend=True)
 
     with tabs[1]:
+        virt_mask = es_virtual_df(horarios) if not horarios.empty else pd.Series([], dtype=bool)
         for dia_code in ["L", "M", "X", "J", "V", "S"]:
             dia_horarios = horarios[horarios["dia"] == dia_code]
             if dia_horarios.empty:
@@ -128,16 +200,30 @@ def display_horario_profesor(
 
             dia_nombre = DIAS_NOMBRES.get(dia_code, dia_code)
             with st.expander(f"{dia_nombre}", expanded=True):
-                for _, row in dia_horarios.iterrows():
+                for idx, row in dia_horarios.iterrows():
+                    virt_icon = " 🌐" if virt_mask.get(idx, False) else ""
                     col1, col2 = st.columns([1, 3])
                     with col1:
                         st.write(f"**{row['hora_inicio']} - {row['hora_fin']}**")
                     with col2:
-                        st.write(f"📚 {row['nombre_materia']}")
+                        st.write(f"📚 {row['nombre_materia']}{virt_icon}")
                         st.caption(f"📍 {row['nombre_salon']} ({row['nombre_bloque']})")
 
     with tabs[2]:
         display_dataframe(horarios)
+
+
+def _display_ocupacion(matriculados: Any, disponibles: Any) -> None:
+    # En los datos del SIA `cupos` = cupos DISPONIBLES, no la capacidad total.
+    mat = int(matriculados) if pd.notna(matriculados) else 0
+    disp = int(disponibles) if pd.notna(disponibles) else 0
+    capacidad = mat + disp
+    ratio = mat / capacidad if capacidad else 0.0
+    c1, c2 = st.columns(2)
+    c1.metric("Matriculados", f"{mat} / {capacidad}")
+    c2.metric("Disponibles", disp, delta=None if disp else "Lleno",
+              delta_color="off")
+    st.progress(ratio, text=f"Ocupación {ratio:.0%}")
 
 
 def display_nrc_info(nrc_info: dict[str, Any]):
@@ -145,29 +231,21 @@ def display_nrc_info(nrc_info: dict[str, Any]):
         st.warning(f"NRC {nrc_info.get('nrc')} no encontrado")
         return
 
-    st.subheader(f"🔢 NRC: {nrc_info['nrc']}")
+    virtual = es_virtual_nrc(nrc_info)
+    badge = "  🌐 Virtual" if virtual else ""
+    st.subheader(f"🔢 NRC: {nrc_info['nrc']} · {nrc_info['nombre_materia']}{badge}")
 
     col1, col2 = st.columns(2)
-
     with col1:
         st.markdown(
-            f"""
-            **Materia:** {nrc_info['nombre_materia']}
-            **Código:** {nrc_info['codigo_conjunto']}
-            **Grupo:** {nrc_info['grupo']}
-            **Modalidad:** {nrc_info['modalidad']}
-            """
+            f"- **Código:** {nrc_info['codigo_conjunto']}\n"
+            f"- **Grupo:** {nrc_info['grupo']}\n"
+            f"- **Modalidad:** {nrc_info['modalidad']}\n"
+            f"- **Profesor:** {nrc_info['profesor']}\n"
+            f"- **Departamento:** {nrc_info['departamento']}"
         )
-
     with col2:
-        st.markdown(
-            f"""
-            **Profesor:** {nrc_info['profesor']}
-            **Departamento:** {nrc_info['departamento']}
-            **Cupos:** {nrc_info['cupos']}
-            **Matriculados:** {nrc_info['matriculados']}
-            """
-        )
+        _display_ocupacion(nrc_info.get("matriculados"), nrc_info.get("cupos"))
 
     st.markdown("### 📅 Horarios")
     for h in nrc_info.get("horarios", []):
@@ -178,25 +256,31 @@ def display_nrc_info(nrc_info: dict[str, Any]):
 
 
 def display_heatmap(data: pd.DataFrame, title: str = "Distribución"):
-    st.subheader(title)
+    if title:
+        st.subheader(title)
 
     if data.empty:
         st.info("No hay datos para el heatmap")
         return
 
-    data.columns = [DIAS_NOMBRES.get(c, c) for c in data.columns]
+    # pivot (hora x dia) -> formato largo para altair
+    long = data.reset_index().melt(id_vars=data.index.name or "index", var_name="dia", value_name="clases")
+    long = long.rename(columns={long.columns[0]: "hora"})
+    long["dia"] = long["dia"].map(lambda d: DIAS_NOMBRES.get(d, d))
+    dia_order = [DIAS_NOMBRES[d] for d in "LMXJVSD" if d in data.columns]
 
-    def _color_cell(val):
-        if pd.isna(val) or val == 0:
-            return "background-color: #f0f0f0"
-        max_val = data.max().max() if data.max().max() > 0 else 1
-        ratio = min(val / max_val, 1.0)
-        r = 255
-        g = int(255 * (1 - ratio * 0.7))
-        b = int(255 * (1 - ratio))
-        return f"background-color: rgb({r},{g},{b})"
-
-    st.dataframe(data.style.map(_color_cell), use_container_width=True)
+    chart = (
+        alt.Chart(long)
+        .mark_rect()
+        .encode(
+            x=alt.X("dia:N", title="Día", sort=dia_order),
+            y=alt.Y("hora:O", title="Hora"),
+            color=alt.Color("clases:Q", title="Clases", scale=alt.Scale(scheme="orangered")),
+            tooltip=["dia", "hora", "clases"],
+        )
+        .properties(height=380)
+    )
+    st.altair_chart(chart)
 
 
 COLORES_CALENDARIO = [
@@ -446,24 +530,3 @@ def display_calendar_view(horarios: pd.DataFrame, title: str = "📅 Vista Calen
     html += "</div>"
 
     st.html(html)
-
-
-def display_distribution_chart(
-    df: pd.DataFrame,
-    x_col: str,
-    y_col: str,
-    title: str,
-    chart_type: str = "bar",
-):
-    st.subheader(title)
-
-    if df.empty:
-        st.info("No hay datos para mostrar")
-        return
-
-    chart_data = df.set_index(x_col)[[y_col]]
-
-    if chart_type == "bar":
-        st.bar_chart(chart_data)
-    else:
-        st.line_chart(chart_data)

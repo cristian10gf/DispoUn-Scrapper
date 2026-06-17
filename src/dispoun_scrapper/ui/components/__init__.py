@@ -5,6 +5,7 @@ from __future__ import annotations
 from .displays import (
     display_calendar_view,
     display_dataframe,
+    display_grupos_comparison,
     display_heatmap,
     display_horario_profesor,
     display_horario_salon,
@@ -17,6 +18,7 @@ __all__ = [
     "dia_selector",
     "display_calendar_view",
     "display_dataframe",
+    "display_grupos_comparison",
     "display_heatmap",
     "display_horario_profesor",
     "display_horario_salon",
