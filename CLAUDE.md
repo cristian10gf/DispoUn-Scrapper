@@ -12,7 +12,7 @@ Scraper de horarios del sistema SIA-UN (Universidad Nacional) que envía datos a
 ## Estructura
 ```
 src/dispoun_scrapper/
-├── cli.py                  # entrypoint Typer → agrega sub-CLIs de run/, compare/, watch/ + comando ui
+├── cli.py                  # entrypoint Typer → agrega sub-CLIs de run/, ls/, compare/, watch/ + comando ui
 ├── core/                   # llamados HTTP externos: sia.py, sara.py, params.py, constants.py
 ├── shared/                 # tipos, validaciones y utilidades comunes reutilizables
 │   ├── models.py           # HorarioMateria, HorarioSimple, RunStats, NivelAcademico, PeriodoAcademico, etc.
@@ -23,7 +23,9 @@ src/dispoun_scrapper/
 │   ├── api_client.py       # APIClient (HTTP con reintentos)
 │   ├── config.py           # ScrapperConfig, FileConfig (Pydantic)
 │   ├── transformer.py      # DataTransformer (parseo y normalización)
-│   └── cli.py              # comandos: run, nrc, list-codigos
+│   └── cli.py              # comandos: run, nrc
+├── ls/                     # módulo de listado de materias y códigos
+│   └── cli.py              # comando: ls [CODIGO] — tabla 6 col o detalle de materias/NRCs
 ├── compare/                # módulo de análisis de horarios
 │   ├── models.py           # VirtualClase, NrcVirtual, TendenciaPeriodo
 │   ├── periods.py          # semestres_atras()
@@ -73,7 +75,23 @@ uv run pytest -q
 - `NivelAcademico = Literal["PR","PG","EC"]`, `PeriodoAcademico`, `CodigoConjunto`, `CodigoMateria` definidos aquí.
 - `apply_overrides(config, overrides) -> ScrapperConfig`: en `infra/settings.py`.
 
+## Comandos `ls`
+Listan información del SIA sin requerir `--api-key`. Scrape en caliente directo al SIA.
+
+```bash
+# Listar todos los códigos disponibles (tabla 6 columnas)
+dispoun-scrapper ls
+
+# Ver materias, NRCs, profesor más común y modalidad de un código
+dispoun-scrapper ls IST
+dispoun-scrapper ls IST --periodo 202530 --nivel PG
+```
+
+`ls CODIGO` muestra tabla agrupada por código de materia (ej: `IST 1234`) con columnas:
+Código, Nombre, Profesor(es), NRCs, Modalidad, Cupos. Modalidad marcada con `(*)` si el código mezcla modalidades.
+
 ## Comandos `compare`
+
 No requieren `--api-key`. Reutilizan un run local reciente si coincide en periodo/nivel y no supera `--max-age` horas (default 24); si no, scrapean en caliente.
 
 ```bash

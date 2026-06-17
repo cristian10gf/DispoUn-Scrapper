@@ -16,7 +16,7 @@ uv run dispoun-scrapper --help
 ### Como herramienta global
 
 ```bash
-uv tool install "dispoun-scrapper @ git+https://github.com/cristian10gf/DispoUn-Scrapper.git@v1.1.0"
+uv tool install "dispoun-scrapper @ git+https://github.com/cristian10gf/DispoUn-Scrapper.git@v1.1.4"
 dispoun-scrapper --help
 ```
 
@@ -28,7 +28,7 @@ Descarga `dispoun-scrapper.exe` desde [Releases](https://github.com/cristian10gf
 
 ```
 src/dispoun_scrapper/
-├── cli.py          # entrypoint: agrega run, compare, watch + comando ui
+├── cli.py          # entrypoint: agrega run, ls, compare, watch + comando ui
 ├── core/           # llamados HTTP al SIA/SARA (sia.py, sara.py, params.py, constants.py)
 ├── shared/         # tipos y validaciones compartidos
 │   ├── models.py       # HorarioMateria, HorarioSimple, RunStats, tipos Pydantic
@@ -39,7 +39,9 @@ src/dispoun_scrapper/
 │   ├── api_client.py   # APIClient HTTP con reintentos
 │   ├── config.py       # ScrapperConfig, FileConfig
 │   ├── transformer.py  # DataTransformer — parseo y normalización
-│   └── cli.py          # comandos: run, nrc, list-codigos
+│   └── cli.py          # comandos: run, nrc
+├── ls/             # listado de materias y códigos
+│   └── cli.py          # comandos: ls [CODIGO]
 ├── compare/        # análisis de horarios
 │   ├── models.py       # VirtualClase, NrcVirtual, TendenciaPeriodo
 │   ├── periods.py      # semestres_atras()
@@ -58,6 +60,18 @@ src/dispoun_scrapper/
 
 ## Comandos CLI
 
+### `ls` — listar materias y códigos
+
+```bash
+# Ver todos los códigos disponibles (tabla de 6 columnas)
+uv run dispoun-scrapper ls
+
+# Ver materias, NRCs, profesor más común y modalidad de un código
+uv run dispoun-scrapper ls IST
+uv run dispoun-scrapper ls IST --periodo 202530
+uv run dispoun-scrapper ls IST --nivel PG
+```
+
 ### `run` — scraping de horarios
 
 ```bash
@@ -72,9 +86,6 @@ uv run dispoun-scrapper run IST --monitorias
 
 # Consultar un NRC individual (sin API key)
 uv run dispoun-scrapper nrc 12345
-
-# Listar códigos disponibles
-uv run dispoun-scrapper list-codigos
 ```
 
 Opciones comunes: `--periodo`, `--nivel`, `--verbose`, `--output-dir`, `--config`.

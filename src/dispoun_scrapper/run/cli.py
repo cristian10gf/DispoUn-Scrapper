@@ -49,17 +49,6 @@ def _run_with_progress(adapter: ScrapperAdapter, *, use_progress: bool) -> dict[
         return adapter.run()
 
 
-@app.command("list-codigos")
-def list_codigos() -> None:
-    """Listar códigos de materias disponibles."""
-    from ..core import CODIGOS_MATERIAS
-
-    typer.echo("Códigos de materias disponibles:")
-    for i, codigo in enumerate(CODIGOS_MATERIAS, 1):
-        typer.echo(f"  {i:2d}. {codigo}")
-    typer.echo(f"\nTotal: {len(CODIGOS_MATERIAS)} códigos")
-
-
 @app.command("nrc")
 def nrc(
     nrc_code: Annotated[int, typer.Argument(help="NRC a consultar")],

@@ -12,6 +12,7 @@ from rich.panel import Panel
 from rich.text import Text
 
 from .compare.cli import app as compare_app
+from .ls.cli import app as ls_app
 from .run.cli import app as run_app
 from .watch.cli import app as watch_app
 
@@ -37,6 +38,7 @@ app = typer.Typer(
 )
 app.add_typer(run_app)
 app.add_typer(compare_app, name="compare")
+app.add_typer(ls_app, name="ls")
 app.add_typer(watch_app, name="watch")
 
 
@@ -55,6 +57,7 @@ def main(
                     "[bold cyan]dispoun-scrapper[/bold cyan] [green]v" + _VERSION + "[/green]",
                     "",
                     "  [bold]run[/bold]      Scrapear horarios del SIA-UN",
+                    "  [bold]ls[/bold]       Listar materias y NRCs por código",
                     "  [bold]compare[/bold]  Analizar clases virtuales y tendencias",
                     "  [bold]watch[/bold]    Monitorear cupos de un NRC en tiempo real",
                     "  [bold]ui[/bold]       Interfaz Streamlit",
