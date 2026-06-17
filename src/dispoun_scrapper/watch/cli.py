@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+from datetime import datetime
 from typing import Annotated
 
 import typer
@@ -74,7 +75,17 @@ def _delta_text(cupos: int, prev_cupos: int, mat: int, prev_mat: int) -> Text:
     return out
 
 
-def _render(nrc_code: int, name: str, teacher: str, blocks: list, cupos: int, mat: int, delta: Text) -> Panel:
+def _fmt_elapsed(seconds: float) -> str:
+    s = int(seconds)
+    h, rem = divmod(s, 3600)
+    m, sec = divmod(rem, 60)
+    return f"{h:02d}:{m:02d}:{sec:02d}" if h else f"{m:02d}:{sec:02d}"
+
+
+def _render(
+    nrc_code: int, name: str, teacher: str, blocks: list, cupos: int, mat: int,
+    delta: Text, elapsed: float, stable: float,
+) -> Panel:
     body = Text()
     body.append(f"Prof: {teacher.strip()}\n")
 
@@ -88,6 +99,8 @@ def _render(nrc_code: int, name: str, teacher: str, blocks: list, cupos: int, ma
     body.append(str(cupos), style=_cupos_style(cupos))
     body.append(f"  mat: {mat}", style="dim")
     body.append_text(delta)
+    body.append(f"\ntotal: {_fmt_elapsed(elapsed)}", style="dim")
+    body.append(f"  sin cambios: {_fmt_elapsed(stable)}", style="dim")
 
     return Panel(body, title=f"NRC {nrc_code} · {name.strip()}", border_style="dim")
 
@@ -102,6 +115,8 @@ def free(
     """Monitorear cupos y matriculados de un NRC en tiempo real."""
     prev_cupos: int | None = None
     prev_mat: int | None = None
+    start = datetime.now()
+    last_change = datetime.now()
 
     try:
         with Live(console=console, refresh_per_second=4) as live:
@@ -130,9 +145,12 @@ def free(
                         if prev_cupos is not None and prev_mat is not None
                         else Text()
                     )
+                    if cupos != prev_cupos or mat != prev_mat:
+                        last_change = datetime.now()
                     prev_cupos = cupos
                     prev_mat = mat
 
+                    now = datetime.now()
                     teachers = data.get("teachers") or []
                     live.update(_render(
                         nrc_code=nrc_code,
@@ -142,6 +160,8 @@ def free(
                         cupos=cupos,
                         mat=mat,
                         delta=delta,
+                        elapsed=(now - start).total_seconds(),
+                        stable=(now - last_change).total_seconds(),
                     ))
                 except Exception as e:
                     live.update(Text(f"Error: {e}", style="red"))
