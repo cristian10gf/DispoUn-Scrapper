@@ -18,9 +18,13 @@ jobs:
         with:
           enable-cache: true
 
-      - run: uv sync --extra dev
+      - run: uv sync --extra dev --extra ui
 
-      - run: uv run pyinstaller --onefile --name dispoun-scrapper src/dispoun_scrapper/cli.py
+      - run: >
+          uv run pyinstaller --onefile --name dispoun-scrapper
+          --collect-all streamlit
+          --collect-all pandas
+          src/dispoun_scrapper/cli.py
 
       - name: Create GitHub Release with exe
         run: |
