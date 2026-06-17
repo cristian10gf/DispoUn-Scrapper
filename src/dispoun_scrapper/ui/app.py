@@ -7,13 +7,25 @@ sin necesidad de base de datos.
 
 import os
 
+# `streamlit run app.py` ejecuta este archivo como script suelto (sin paquete),
+# rompiendo los imports relativos. Restauramos el contexto de paquete.
+if __package__ in (None, ""):
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    __package__ = "dispoun_scrapper.ui"
+
 import pandas as pd
 import streamlit as st
 
 from ..infra.paths import default_runs_dir
+from ._constants import DIAS_NOMBRES
 from .analyzers import AvailabilityAnalyzer, DistributionAnalyzer, ScheduleAnalyzer
 from .components.displays import (
+    display_calendar_view,
     display_dataframe,
+    display_grupos_comparison,
     display_heatmap,
     display_horario_profesor,
     display_horario_salon,
@@ -129,7 +141,7 @@ def render_home(data: ScrapperData):
             "Profesores": f"{stats['total_profesores']:,}",
             "Salones": f"{stats['total_salones']:,}",
             "Bloques": f"{stats['total_bloques']:,}",
-            "Cupos Totales": f"{stats['cupos_totales']:,}",
+            "Cupos Disponibles": f"{stats['cupos_totales']:,}",
             "Matriculados": f"{stats['matriculados_totales']:,}",
         },
         columns=4,
@@ -139,33 +151,70 @@ def render_home(data: ScrapperData):
 
     col1, col2 = st.columns(2)
 
-    with col1:
-        st.subheader("📊 Por Bloque")
+    with col1, st.container(border=True):
+        st.subheader("📊 Clases por Bloque")
         dist_bloque = analyzer.get_distribution_by_bloque()
-        display_dataframe(dist_bloque.head(10), height=300)
+        st.bar_chart(dist_bloque.head(12), x="nombre_bloque", y="clases", horizontal=True)
 
-    with col2:
-        st.subheader("📅 Por Día")
+    with col2, st.container(border=True):
+        st.subheader("📅 Clases por Día")
         dist_dia = analyzer.get_distribution_by_dia()
-        display_dataframe(dist_dia, height=300)
-
-    st.markdown("---")
+        st.bar_chart(dist_dia, x="dia_nombre", y="clases")
 
     st.subheader("🗓️ Mapa de Calor: Clases por Día y Hora")
     heatmap_data = analyzer.get_heatmap_data()
     display_heatmap(heatmap_data, title="")
 
+    st.markdown("---")
+    col3, col4 = st.columns(2)
 
-# Diccionario para mapeo de días
-DIAS_NOMBRES = {
-    "L": "Lunes",
-    "M": "Martes",
-    "X": "Miércoles",
-    "J": "Jueves",
-    "V": "Viernes",
-    "S": "Sábado",
-    "D": "Domingo",
-}
+    with col3, st.container(border=True):
+        st.subheader("🕐 Clases por Franja Horaria")
+        df_h = data.df.copy()
+        df_h["hora_num"] = df_h["hora_inicio"].str[:2].apply(pd.to_numeric, errors="coerce")
+        df_h["franja"] = df_h["hora_num"].apply(
+            lambda h: "Sin hora" if pd.isna(h)
+            else ("Mañana (6-12)" if h < 12 else ("Tarde (12-17)" if h < 17 else "Noche (17-22)"))
+        )
+        franja_dist = df_h.groupby("franja").size().reset_index(name="clases")
+        franja_order = ["Mañana (6-12)", "Tarde (12-17)", "Noche (17-22)", "Sin hora"]
+        import altair as alt
+        st.altair_chart(
+            alt.Chart(franja_dist)
+            .mark_bar()
+            .encode(
+                x=alt.X("clases:Q", title="Clases"),
+                y=alt.Y("franja:N", sort=franja_order, title=""),
+                color=alt.value("#4C78A8"),
+                tooltip=["franja", "clases"],
+            )
+            .properties(height=160)
+        )
+
+    with col4, st.container(border=True):
+        st.subheader("⏱️ Distribución de Duración de Clases")
+        df_d = data.df.copy()
+
+        def _to_min(t: str) -> int | None:
+            try:
+                h, m = str(t).split(":")[:2]
+                return int(h) * 60 + int(m)
+            except Exception:
+                return None
+
+        df_d["dur_min"] = df_d.apply(
+            lambda r: (_to_min(r["hora_fin"]) or 0) - (_to_min(r["hora_inicio"]) or 0), axis=1
+        )
+        df_d = df_d[df_d["dur_min"] > 0]
+        dur_dist = (
+            df_d["dur_min"]
+            .value_counts()
+            .reset_index()
+            .rename(columns={"dur_min": "minutos", "count": "clases"})
+            .sort_values("minutos")
+        )
+        st.bar_chart(dur_dist, x="minutos", y="clases")
+        st.caption("Duración en minutos de cada sesión programada")
 
 
 def render_disponibilidad(data: ScrapperData):
@@ -209,7 +258,24 @@ def render_disponibilidad(data: ScrapperData):
             filter_dia = dia_selector("Filtrar por día", key="ocup_dia")
 
         summary = analyzer.get_disponibility_summary(filter_bloque, filter_dia)
-        display_dataframe(summary, title="Porcentaje de Ocupación")
+        if not summary.empty:
+            por_carga = summary.sort_values("horas_ocupadas", ascending=False)
+            c1, c2, c3 = st.columns(3, border=True)
+            c1.metric("Salones", len(summary))
+            c2.metric("Total Clases", int(summary["clases"].sum()))
+            c3.metric("Salón más Cargado", por_carga.iloc[0]["salon"],
+                      delta=f"{por_carga.iloc[0]['horas_ocupadas']:.0f} h", delta_color="off")
+            st.caption("Horas únicas ocupadas (intervalos solapados se fusionan; virtuales como EMP aparecen altos porque cubren franjas largas).")
+            st.bar_chart(por_carga.head(20), x="salon", y="horas_ocupadas", horizontal=True)
+        display_dataframe(
+            summary,
+            title="Detalle por Salón",
+            column_config={
+                "ocupacion_%": st.column_config.ProgressColumn(
+                    "Ocupación", format="%.0f%%", min_value=0, max_value=100
+                ),
+            },
+        )
 
     with tabs[2]:
         st.subheader("Horario de un Salón")
@@ -273,6 +339,7 @@ def render_profesores(data: ScrapperData):
             st.subheader("👥 Profesores con más clases")
             dist = DistributionAnalyzer(data)
             top_prof = dist.get_top_profesores(15)
+            st.bar_chart(top_prof, x="profesor", y="clases", horizontal=True)
             display_dataframe(top_prof)
 
     with tabs[1]:
@@ -316,12 +383,12 @@ def render_materias(data: ScrapperData):
                 nrcs = schedule["nrc"].unique()
                 st.info(f"📊 {len(nrcs)} grupos diferentes")
 
-                view_tabs = st.tabs(["📅 Calendario", "📊 Tabla"])
+                view_tabs = st.tabs(["📅 Calendario", "📊 Grupos", "📋 Tabla"])
                 with view_tabs[0]:
-                    from .components import display_calendar_view
-
                     display_calendar_view(schedule, title="", show_legend=True)
                 with view_tabs[1]:
+                    display_grupos_comparison(schedule, title="")
+                with view_tabs[2]:
                     display_dataframe(schedule)
             else:
                 st.info(f"📊 {len(coincidencias)} materias encontradas")
@@ -339,12 +406,12 @@ def render_materias(data: ScrapperData):
                     nrcs = schedule["nrc"].unique()
                     st.success(f"📊 {len(nrcs)} grupos diferentes")
 
-                    view_tabs = st.tabs(["📅 Calendario", "📊 Tabla"])
+                    view_tabs = st.tabs(["📅 Calendario", "📊 Grupos", "📋 Tabla"])
                     with view_tabs[0]:
-                        from .components import display_calendar_view
-
                         display_calendar_view(schedule, title="", show_legend=True)
                     with view_tabs[1]:
+                        display_grupos_comparison(schedule, title="")
+                    with view_tabs[2]:
                         display_dataframe(schedule)
         else:
             st.info("Escribe al menos 2 caracteres para buscar")
@@ -363,8 +430,6 @@ def render_materias(data: ScrapperData):
 
             view_tabs = st.tabs(["📅 Calendario", "📊 Tabla"])
             with view_tabs[0]:
-                from .components import display_calendar_view
-
                 display_calendar_view(schedule, title="", show_legend=True)
             with view_tabs[1]:
                 display_dataframe(schedule, height=500)
@@ -382,19 +447,19 @@ def render_materias(data: ScrapperData):
                         "Materias": summary["total_materias"],
                         "NRCs": summary["total_nrcs"],
                         "Profesores": summary["profesores_unicos"],
-                        "Cupos": summary["total_cupos"],
+                        "Cupos Disponibles": summary["total_cupos"],
                     },
                     columns=4,
                 )
 
                 schedule = analyzer.get_conjunto_materias(conjunto)
 
-                view_tabs = st.tabs(["📅 Calendario", "📊 Tabla"])
+                view_tabs = st.tabs(["📅 Calendario", "📊 Grupos", "📋 Tabla"])
                 with view_tabs[0]:
-                    from .components import display_calendar_view
-
                     display_calendar_view(schedule, title="", show_legend=True)
                 with view_tabs[1]:
+                    display_grupos_comparison(schedule, title="")
+                with view_tabs[2]:
                     display_dataframe(schedule, height=500)
             else:
                 st.warning(f"Conjunto '{conjunto}' no encontrado")
@@ -420,11 +485,14 @@ def render_nrc(data: ScrapperData):
 def render_distribuciones(data: ScrapperData):
     st.title("📊 Distribuciones y Estadísticas")
     analyzer = DistributionAnalyzer(data)
-    tabs = st.tabs(["📍 Por Bloque", "⏰ Por Hora", "📁 Por Conjunto", "🎯 Cupos", "🏆 Rankings"])
+    tabs = st.tabs(
+        ["📍 Por Bloque", "⏰ Por Hora", "📁 Por Conjunto", "🎓 Modalidad", "🎯 Cupos", "🏆 Rankings"]
+    )
 
     with tabs[0]:
         st.subheader("Distribución por Bloque")
         dist = analyzer.get_distribution_by_bloque()
+        st.bar_chart(dist, x="nombre_bloque", y="clases", horizontal=True)
         display_dataframe(dist)
 
         st.markdown("---")
@@ -436,69 +504,240 @@ def render_distribuciones(data: ScrapperData):
     with tabs[1]:
         st.subheader("Distribución por Hora")
         dist_hora = analyzer.get_distribution_by_hora()
+        st.bar_chart(dist_hora, x="hora", y="clases")
         display_dataframe(dist_hora)
-        st.bar_chart(dist_hora.set_index("hora")["clases"])
 
     with tabs[2]:
         st.subheader("Distribución por Código de Conjunto")
         dist_conjunto = analyzer.get_distribution_by_conjunto()
+        st.bar_chart(dist_conjunto.head(20), x="codigo_conjunto", y="horarios")
         display_dataframe(dist_conjunto)
 
     with tabs[3]:
-        st.subheader("Estadísticas de Cupos y Ocupación")
-        cupos = analyzer.get_cupos_stats()
-        display_dataframe(cupos)
-
-        total_cupos = cupos["cupos_totales"].sum()
-        total_mat = cupos["matriculados_totales"].sum()
-        tasa = (total_mat / total_cupos * 100) if total_cupos > 0 else 0
-        st.metric("Tasa de Ocupación Global", f"{tasa:.1f}%")
+        st.subheader("Distribución por Modalidad")
+        dist_mod = analyzer.get_distribution_by_modalidad()
+        if dist_mod.empty:
+            st.info("No hay columna de modalidad en los datos")
+        else:
+            st.bar_chart(dist_mod, x="modalidad", y="clases", horizontal=True)
+            display_dataframe(dist_mod)
 
     with tabs[4]:
+        st.subheader("Estadísticas de Cupos y Ocupación")
+        cupos = analyzer.get_cupos_stats()
+        total_mat = int(cupos["matriculados"].sum())
+        total_cap = int(cupos["capacidad"].sum())
+        tasa = (total_mat / total_cap * 100) if total_cap > 0 else 0
+        display_metric_cards(
+            {
+                "Capacidad Total": f"{total_cap:,}",
+                "Matriculados": f"{total_mat:,}",
+                "Disponibles": f"{total_cap - total_mat:,}",
+                "Ocupación Global": f"{tasa:.1f}%",
+            },
+            columns=4,
+        )
+
+        col_a, col_b = st.columns(2)
+
+        with col_a:
+            st.markdown("#### 🏫 Ocupación por Bloque")
+            bloque_cupos = (
+                data.df.drop_duplicates(subset=["nrc", "nombre_bloque"])
+                .groupby("nombre_bloque")
+                .agg(
+                    matriculados=("matriculados", "sum"),
+                    disponibles=("cupos", "sum"),
+                )
+                .reset_index()
+            )
+            bloque_cupos["capacidad"] = bloque_cupos["matriculados"] + bloque_cupos["disponibles"]
+            bloque_cupos["ocupacion_%"] = (
+                bloque_cupos["matriculados"] / bloque_cupos["capacidad"].replace(0, 1) * 100
+            ).round(1)
+            bloque_cupos = bloque_cupos.sort_values("ocupacion_%", ascending=False)
+            st.bar_chart(bloque_cupos, x="nombre_bloque", y="ocupacion_%", horizontal=True)
+            display_dataframe(
+                bloque_cupos,
+                column_config={
+                    "ocupacion_%": st.column_config.ProgressColumn(
+                        "Ocupación", format="%.0f%%", min_value=0, max_value=100
+                    )
+                },
+            )
+
+        with col_b:
+            st.markdown("#### 📚 Materias con más cupos disponibles")
+            mat_cupos = (
+                data.df.drop_duplicates(subset="nrc")
+                .groupby("nombre_materia")
+                .agg(cupos_disponibles=("cupos", "sum"), grupos=("nrc", "count"))
+                .reset_index()
+                .nlargest(20, "cupos_disponibles")
+            )
+            st.bar_chart(mat_cupos, x="nombre_materia", y="cupos_disponibles", horizontal=True)
+            display_dataframe(mat_cupos)
+
+        st.markdown("---")
+        st.markdown("#### Por Conjunto")
+        display_dataframe(
+            cupos,
+            column_config={
+                "tasa_ocupacion_%": st.column_config.ProgressColumn(
+                    "Ocupación", format="%.0f%%", min_value=0, max_value=100
+                ),
+            },
+        )
+
+    with tabs[5]:
         st.subheader("🏆 Rankings")
 
         col1, col2 = st.columns(2)
-
         with col1:
-            st.markdown("### Top Profesores")
-            top_prof = analyzer.get_top_profesores(10)
+            st.markdown("#### 👤 Top Profesores por Clases")
+            top_prof = analyzer.get_top_profesores(15)
+            st.bar_chart(top_prof, x="profesor", y="clases", horizontal=True)
             display_dataframe(top_prof)
 
         with col2:
-            st.markdown("### Top Salones")
-            top_salon = analyzer.get_top_salones(10)
+            st.markdown("#### 📍 Top Salones por Uso")
+            top_salon = analyzer.get_top_salones(15)
+            st.bar_chart(top_salon, x="nombre_salon", y="clases", horizontal=True)
             display_dataframe(top_salon)
+
+        st.markdown("---")
+        col3, col4 = st.columns(2)
+        with col3:
+            st.markdown("#### 📚 Top Materias por Grupos (NRCs)")
+            top_mat = (
+                data.df.groupby("nombre_materia")
+                .agg(nrcs=("nrc", "nunique"), clases=("nrc", "count"))
+                .reset_index()
+                .nlargest(15, "nrcs")
+            )
+            st.bar_chart(top_mat, x="nombre_materia", y="nrcs", horizontal=True)
+            display_dataframe(top_mat)
+
+        with col4:
+            st.markdown("#### 📁 Top Conjuntos por Horarios")
+            top_conj = analyzer.get_distribution_by_conjunto().head(15)
+            st.bar_chart(top_conj, x="codigo_conjunto", y="horarios", horizontal=True)
+            display_dataframe(top_conj)
 
 
 def render_busqueda(data: ScrapperData):
     st.title("🔍 Búsqueda General")
     analyzer = ScheduleAnalyzer(data)
 
-    query = search_input("Buscar en todo", "Materia, profesor o salón...", key="global_search")
+    col_q, col_in = st.columns([3, 1])
+    with col_q:
+        query = search_input("Buscar en todo", "Materia, profesor o salón...", key="global_search")
+    with col_in:
+        search_in = st.selectbox(
+            "Buscar en",
+            options=["all", "materias", "profesores", "salones"],
+            format_func=lambda x: {
+                "all": "🔎 Todo",
+                "materias": "📚 Materias",
+                "profesores": "👤 Profesores",
+                "salones": "📍 Salones",
+            }[x],
+            key="search_in",
+        )
 
-    search_in = st.radio(
-        "Buscar en:",
-        options=["all", "materias", "profesores", "salones"],
-        format_func=lambda x: {
-            "all": "🔎 Todo",
-            "materias": "📚 Materias",
-            "profesores": "👤 Profesores",
-            "salones": "📍 Salones",
-        }[x],
-        horizontal=True,
-    )
+    q_active = query and len(query) >= 2
 
-    if query and len(query) >= 2:
+    if q_active:
         results = analyzer.search_by_name(query, search_in)
 
         if not results:
             st.warning(f"No se encontraron resultados para '{query}'")
         else:
+            total = sum(len(df) for df in results.values())
+            st.success(f"**{total}** resultados en {len(results)} categoría(s)")
+
             for category, df in results.items():
-                with st.expander(f"📋 {category.title()} ({len(df)} resultados)", expanded=True):
-                    display_dataframe(df)
-    else:
-        st.info("Escribe al menos 2 caracteres para buscar")
+                icon = {"materias": "📚", "profesores": "👤", "salones": "📍"}.get(category, "📋")
+                with st.expander(f"{icon} {category.title()} — {len(df)} resultado(s)", expanded=True):
+                    if category == "materias" and "nrc" in df.columns:
+                        c1, c2, c3 = st.columns(3)
+                        c1.metric("NRCs", df["nrc"].nunique())
+                        if "cupos" in df.columns:
+                            c2.metric("Cupos disponibles", int(df.groupby("nrc")["cupos"].first().sum()))
+                        if "matriculados" in df.columns:
+                            c3.metric("Matriculados", int(df.groupby("nrc")["matriculados"].first().sum()))
+                    elif category == "profesores" and "profesor" in df.columns:
+                        c1, c2 = st.columns(2)
+                        c1.metric("Profesores únicos", df["profesor"].nunique())
+                        c2.metric("Clases totales", len(df))
+                    elif category == "salones" and "nombre_salon" in df.columns:
+                        c1, c2 = st.columns(2)
+                        c1.metric("Salones únicos", df["nombre_salon"].nunique())
+                        c2.metric("Clases programadas", len(df))
+                    display_dataframe(df, height=350)
+
+        st.divider()
+
+    # Sugerencias siempre visibles — filtradas por query cuando está activo.
+    q_lower = query.lower() if q_active else None
+    st.subheader("💡 " + (f"Sugerencias para «{query}»" if q_lower else "Sugerencias"))
+
+    df = data.df
+
+    def _filter(col: str, src: pd.DataFrame) -> pd.DataFrame:
+        if q_lower:
+            return src[src[col].str.contains(q_lower, case=False, na=False)]
+        return src
+
+    c1, c2, c3 = st.columns(3)
+
+    with c1:
+        st.markdown("**📚 Materias** — por grupos")
+        mat_df = _filter("nombre_materia", df)
+        top_mat = (
+            mat_df.groupby("nombre_materia")
+            .agg(grupos=("nrc", "nunique"), cupos=("cupos", lambda s: mat_df.loc[s.index].groupby(
+                mat_df.loc[s.index, "nrc"])["cupos"].first().sum()))
+            .reset_index()
+            .nlargest(8, "grupos")
+        )
+        # ponytail: cupos inline agg es complicado con groupby anidado — calculamos por separado
+        cupos_por_mat = (
+            mat_df.drop_duplicates(subset=["nrc", "nombre_materia"])
+            .groupby("nombre_materia")["cupos"]
+            .sum()
+            .rename("cupos_disponibles")
+        )
+        top_mat = (
+            mat_df.groupby("nombre_materia")
+            .agg(grupos=("nrc", "nunique"))
+            .reset_index()
+            .join(cupos_por_mat, on="nombre_materia")
+            .nlargest(8, "grupos")
+        )
+        display_dataframe(top_mat)
+
+    with c2:
+        st.markdown("**👤 Profesores** — por clases")
+        prof_df = _filter("profesor", df)
+        top_prof = (
+            prof_df.groupby("profesor")
+            .agg(clases=("nrc", "count"), materias=("nombre_materia", "nunique"))
+            .reset_index()
+            .nlargest(8, "clases")
+        )
+        display_dataframe(top_prof)
+
+    with c3:
+        st.markdown("**📍 Salones** — por uso")
+        sal_df = _filter("nombre_salon", df)
+        top_sal = (
+            sal_df.groupby(["nombre_salon", "nombre_bloque"])
+            .agg(clases=("nrc", "count"))
+            .reset_index()
+            .nlargest(8, "clases")
+        )
+        display_dataframe(top_sal)
 
 
 def run_app():
