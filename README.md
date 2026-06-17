@@ -1,370 +1,204 @@
-# 🕷️ Módulo Scrapper - DispoUn API
+# DispoUn Scrapper
 
 Módulo para scraping de datos del sistema de registro de la Universidad Nacional (SIA-UN).
 
-## 📦 Instalación
+## Instalación
+
+### Con uv (recomendado)
 
 ```bash
-# uv (recomendado)
-uv sync
-
-# (Opcional) Herramientas de dev (ruff/pytest)
-uv sync --extra dev
-
-# Ejecutar sin activar venv
+uv sync                   # dependencias base
+uv sync --extra dev       # + ruff / pytest
+uv sync --extra ui        # + Streamlit
 uv run dispoun-scrapper --help
 ```
 
-## 📁 Estructura
-
-```
-src/
-├── dispoun_scrapper/        # Paquete principal (tool)
-│   ├── cli.py               # CLI (Typer) -> dispoun-scrapper
-│   ├── adapters/            # ScrapperAdapter, APIClient, DataTransformer
-│   ├── core/                # Scraping (SIA/SARA)
-│   ├── utils/               # Utilidades (días, etc.)
-│   └── ui/                  # UI Streamlit (opcional)
-└── scrapper/                # Shim de compatibilidad (python -m scrapper)
-```
-
-## 🚀 Uso
-
-### CLI (Línea de Comandos)
+### Como herramienta global
 
 ```bash
-# Ejecutar CLI (recomendado)
-uv run dispoun-scrapper --help
+uv tool install "dispoun-scrapper @ git+https://github.com/cristian10gf/DispoUn-Scrapper.git@v1.1.0"
+dispoun-scrapper --help
+```
 
-# Ver códigos de materias disponibles
-uv run dispoun-scrapper list-codigos
+### Ejecutable (.exe) — sin Python
 
-# Scrapear códigos específicos
-uv run dispoun-scrapper run IST MAT FIS --api-key TU_API_KEY
+Descarga `dispoun-scrapper.exe` desde [Releases](https://github.com/cristian10gf/DispoUn-Scrapper/releases) y ejecútalo directamente.
 
-# Scrapear TODO
-uv run dispoun-scrapper run ALL --api-key TU_API_KEY
+## Estructura
 
-# Consultar un NRC individual (no requiere API key)
+```
+src/dispoun_scrapper/
+├── cli.py          # entrypoint: agrega run, compare, watch + comando ui
+├── core/           # llamados HTTP al SIA/SARA (sia.py, sara.py, params.py, constants.py)
+├── shared/         # tipos y validaciones compartidos
+│   ├── models.py       # HorarioMateria, HorarioSimple, RunStats, tipos Pydantic
+│   ├── validators.py   # validate_periodo/conjunto/materia (callbacks Typer)
+│   └── dia_converter.py
+├── run/            # scrapper
+│   ├── adapter.py      # ScrapperAdapter — orquestador
+│   ├── api_client.py   # APIClient HTTP con reintentos
+│   ├── config.py       # ScrapperConfig, FileConfig
+│   ├── transformer.py  # DataTransformer — parseo y normalización
+│   └── cli.py          # comandos: run, nrc, list-codigos
+├── compare/        # análisis de horarios
+│   ├── models.py       # VirtualClase, NrcVirtual, TendenciaPeriodo
+│   ├── periods.py      # semestres_atras()
+│   ├── service.py      # lógica de análisis (cache-aware)
+│   └── cli.py          # comandos: virtuales-grupo, virtuales-materia, tendencia
+├── watch/          # monitoreo en tiempo real
+│   └── cli.py          # comando: free
+├── infra/          # infraestructura transversal
+│   ├── logging_utils.py
+│   ├── paths.py        # rutas XDG
+│   ├── progress.py     # Rich progress reporter
+│   ├── settings.py     # carga de config JSON, apply_overrides
+│   └── tables.py       # print_table() con Rich
+└── ui/             # Streamlit (extra ui)
+```
+
+## Comandos CLI
+
+### `run` — scraping de horarios
+
+```bash
+# Scrapear códigos específicos (sin enviar a API)
+uv run dispoun-scrapper run IST MAT FIS
+
+# Scrapear todo y enviar
+uv run dispoun-scrapper run ALL --send --api-key $SCRAPPER_API_KEY
+
+# Scrapear con monitorías
+uv run dispoun-scrapper run IST --monitorias
+
+# Consultar un NRC individual (sin API key)
 uv run dispoun-scrapper nrc 12345
 
-# Solo guardar localmente (sin enviar a API)
-uv run dispoun-scrapper run IST --no-send
+# Listar códigos disponibles
+uv run dispoun-scrapper list-codigos
+```
 
-# Lanzar interfaz de análisis
+Opciones comunes: `--periodo`, `--nivel`, `--verbose`, `--output-dir`, `--config`.
+
+### `compare` — análisis de horarios
+
+No requiere `--api-key`. Reutiliza un run local reciente si coincide en periodo/nivel y no supera `--max-age` horas (default 24 h); si no, hace scrape en caliente.
+
+```bash
+# Clases virtuales de todo el grupo IST
+uv run dispoun-scrapper compare virtuales-grupo IST
+
+# NRCs con clases virtuales de una materia
+uv run dispoun-scrapper compare virtuales-materia ADM11003
+
+# Tendencia de días/modalidad/profesores en los últimos N semestres
+uv run dispoun-scrapper compare tendencia ADM11003 --semestres 4
+uv run dispoun-scrapper compare tendencia ADM11003 --nombre "Contabilidad Financiera" --semestres 4
+
+# Forzar scrape ignorando cache local
+uv run dispoun-scrapper compare virtuales-grupo IST --force-scrape
+
+# Salida JSON
+uv run dispoun-scrapper compare virtuales-grupo IST --json
+```
+
+Las tablas de `compare` muestran código de materia, nombre del día completo y columna de modalidad (virtual/presencial).
+
+### `watch` — monitoreo en tiempo real
+
+Consulta el SIA directamente y actualiza la pantalla en vivo. Ctrl+C para salir.
+
+```bash
+# Monitorear cupos de un NRC (polling cada 1.5 s)
+uv run dispoun-scrapper watch free 12345
+
+# Cambiar intervalo de polling
+uv run dispoun-scrapper watch free 12345 --timeout 3.0
+
+# Con periodo específico
+uv run dispoun-scrapper watch free 12345 --periodo 202530
+```
+
+Muestra: nombre de la materia, profesor, horario compacto `(dia hora)`, cupos disponibles
+en color (verde >10, amarillo <10, rojo ≤2) con el delta del último poll (`+1`, `-2`),
+tiempo transcurrido desde el inicio y tiempo desde el último cambio de cupos.
+
+### `ui` — interfaz Streamlit
+
+```bash
 uv run dispoun-scrapper ui
-
-# Alternativa: ejecutar como módulo
-uv run python -m dispoun_scrapper --help
+uv run dispoun-scrapper ui --data-file ~/.local/state/dispoun-scrapper/runs/.../horarios_*.json
 ```
 
-### Scripts Bash
+Incluye gráficas de franja horaria, duración de clases, cupos por materia y bloque,
+rankings de materias/grupos, etiqueta de NRCs virtuales y búsqueda con sugerencias reactivas.
 
-#### `run_scrapper.sh`
-Script simple para ejecutar el scrapper:
+## Variables de entorno
 
 ```bash
-# Scrapear códigos específicos
-export SCRAPPER_API_KEY="tu_key"
-export CODIGOS="IST MAT FIS"
-./run_scrapper.sh
-
-# Scrapear TODO
-export CODIGOS="ALL"
-./run_scrapper.sh
-
-# Consultar NRC (sin API key)
-export NRC=12345
-./run_scrapper.sh
+SCRAPPER_API_KEY="tu_api_key"          # requerida solo con --send
+API_URL="http://localhost:8000/api/v1" # opcional
+SCRAPPER_PERIODO="202610"              # opcional (se detecta por fecha)
+SCRAPPER_NIVEL="PR"                    # PR | PG | EC
 ```
 
-Variables disponibles:
-- `SCRAPPER_API_KEY`: API key (requerida excepto modo NRC)
-- `CODIGOS`: Códigos a scrapear (default: ALL)
-- `NRC`: Consulta de NRC individual
-- `API_URL`: URL de la API (default: http://localhost:8000/api/v1)
-- `BATCH_SIZE`: Tamaño de lote (default: 500)
-- `OUTPUT_DIR`: Directorio de salida (opcional; por defecto usa XDG state dir)
-
-#### `benchmark_scrapper.sh`
-Script completo con limpieza de BD y métricas:
+## Configuración por archivo JSON
 
 ```bash
-export SCRAPPER_API_KEY="tu_key"
-export CODIGOS="IST MAT"
-./benchmark_scrapper.sh
+cp config/scrapper_config.example.json config/mi_config.json
+uv run dispoun-scrapper run ALL --config config/mi_config.json
 ```
 
-El benchmark incluye:
-1. ✅ Limpieza completa de BD
-2. ✅ Ejecución del scrapper con timing
-3. ✅ Métricas de BD (conteo de registros)
-4. ✅ Resumen detallado de tiempos
+Campos soportados en el JSON:
 
-Variables adicionales:
-- `POSTGRES_CONTAINER`: Nombre del contenedor (default: dispoun-postgres)
-- `POSTGRES_USER`: Usuario de BD (default: dispo_user)
-- `POSTGRES_DB`: Nombre de BD (default: dispo_db)
+| Campo | Tipo | Default | Descripción |
+| --- | --- | --- | --- |
+| `api_url` | string | — | URL base de la API |
+| `api_key` | string | — | API key |
+| `codigos_materias` | list[str] | `null` | Códigos a scrapear |
+| `nrc_individual` | int | `null` | NRC individual |
+| `batch_size` | int | `500` | Tamaño de lote |
+| `timeout` | int | `300` | Timeout HTTP en segundos |
+| `max_retries` | int | `3` | Reintentos automáticos |
+| `scrape_monitorias` | bool | `false` | Incluir monitorías |
+| `send_to_api` | bool | `false` | Enviar a la API |
+| `save_local` | bool | `true` | Guardar archivos localmente |
+| `output_dir` | string | XDG state dir | Directorio de salida |
+| `datos_periodo` | string | auto | Periodo académico `AAAA10/20/30` |
+| `datos_nivel` | string | `"PR"` | Nivel académico |
 
-### Uso Programático (Módulo Python)
+## Salidas
+
+Los archivos se guardan en `~/.local/state/dispoun-scrapper/runs/<run_id>/`:
+
+- `horarios_YYYYMMDD_HHMMSS.json` — horarios scrapeados
+- `stats_YYYYMMDD_HHMMSS.json` — estadísticas del run
+- `run.log` — log completo
+
+## Uso programático
 
 ```python
-from scrapper import ScrapperAdapter, ScrapperConfig
+from dispoun_scrapper.run import ScrapperAdapter, ScrapperConfig
 
 config = ScrapperConfig(
     api_url="http://localhost:8000/api/v1",
     api_key="tu_api_key",
-    codigos_materias=["IST", "MAT", "FIS"],
-    batch_size=500
+    codigos_materias=["IST", "MAT"],
 )
-
-adapter = ScrapperAdapter(config)
-stats = adapter.run()
+stats = ScrapperAdapter(config).run()
 ```
-
-### Funciones Directas
 
 ```python
-from scrapper import getnrcinfo, getmateriasinfo, getMonitorias
+from dispoun_scrapper.core import getnrcinfo, getmateriasinfo, URL_NRCINFO, V2_NRCINFO
 
-# Scrapear un NRC específico
 nrc_data = getnrcinfo("12345", URL_NRCINFO)
-
-# Scrapear materias por código
-materias = getmateriasinfo("IST", URL_CODIGOS)
-
-# Scrapear monitorías
-monitorias = getMonitorias(URL_MONITORIAS)
+materias = getmateriasinfo("IST", V2_NRCINFO)
 ```
 
-## 📝 Comandos CLI
-
-- `dispoun-scrapper list-codigos`: lista códigos disponibles.
-- `dispoun-scrapper run CODIGO...`: ejecuta el scrapper (usa `ALL` para todo).
-- `dispoun-scrapper nrc NRC`: consulta un NRC (no requiere API key).
-- `dispoun-scrapper ui`: lanza la UI (requiere extra `ui`).
-
-## 💡 Ejemplos
-
-### Scrapear códigos específicos
+## Desarrollo
 
 ```bash
-export SCRAPPER_API_KEY="tu_key"
-uv run dispoun-scrapper run IST ICI IIN IME --verbose
-```
-
-### Scrapear TODO
-
-```bash
-uv run dispoun-scrapper run ALL --api-key $SCRAPPER_API_KEY
-```
-
-### Consultar NRC (sin API key)
-
-```bash
-uv run dispoun-scrapper nrc 12345
-```
-
-### Guardar local sin enviar
-
-```bash
-uv run dispoun-scrapper run MAT FIS --no-send
-```
-
-### Con archivo de configuración
-
-**1. Crear archivo de configuración:**
-
-```bash
-# Copiar el ejemplo
-cp config/scrapper_config.example.json config/mi_config.json
-```
-
-**2. Editar configuración:**
-
-```json
-{
-  "api_url": "http://localhost:8000/api/v1",
-  "api_key": "tu_api_key_aqui",
-  "codigos_materias": ["IST", "MAT"],
-  "batch_size": 500,
-  "timeout": 300,
-  "max_retries": 3,
-  "scrape_monitorias": true,
-  "send_to_api": true,
-  "save_local": true,
-  "output_dir": "logs/scrapper_runs"
-}
-```
-
-**Parámetros disponibles:**
-
-| Campo | Tipo | Default | Descripción |
-|-------|------|---------|-------------|
-| `api_url` | string | - | URL base de la API |
-| `api_key` | string | - | API key para autenticación |
-| `codigos_materias` | list[str] | `null` | Códigos a scrapear o `null` |
-| `nrc_individual` | int | `null` | NRC individual (modo consulta) |
-| `batch_size` | int | `500` | Tamaño de lote para envíos |
-| `timeout` | int | `300` | Timeout en segundos |
-| `max_retries` | int | `3` | Reintentos automáticos |
-| `scrape_monitorias` | bool | `true` | Incluir monitorías |
-| `send_to_api` | bool | `true` | Enviar a la API |
-| `save_local` | bool | `true` | Guardar archivos localmente |
-| `output_dir` | string | `logs/scrapper_runs` | Directorio de salida |
-
-**3. Ejecutar con configuración:**
-
-```bash
-# CLI Python
-uv run dispoun-scrapper run ALL --config config/mi_config.json
-
-# Makefile
-make scrapper-cli ARGS="--config config/mi_config.json"
-```
-
-**Ejemplos de configuraciones:**
-
-**Scrapear todo:**
-```json
-{
-  "api_url": "http://localhost:8000/api/v1",
-  "api_key": "tu_key",
-  "codigos_materias": null,
-  "scrape_monitorias": true
-}
-```
-
-**Solo códigos específicos:**
-```json
-{
-  "api_url": "http://localhost:8000/api/v1",
-  "api_key": "tu_key",
-  "codigos_materias": ["IST", "ICI", "IIN", "IME", "IEL"]
-}
-```
-
-**Consulta NRC (no envía a API):**
-```json
-{
-  "nrc_individual": 12345,
-  "send_to_api": false,
-  "save_local": true
-}
-```
-
-**Guardar local sin enviar:**
-```json
-{
-  "api_url": "http://localhost:8000/api/v1",
-  "api_key": "tu_key",
-  "codigos_materias": ["MAT", "FIS"],
-  "send_to_api": false,
-  "save_local": true
-}
-```
-
-## 🎯 Componentes
-
-### ScrapperAdapter
-Orquestador principal que coordina scraping, transformación y envío.
-
-### DataTransformer
-Transforma datos del SIA al formato de la API:
-- Parseo de fechas/horas
-- Conversión de códigos de día compuestos (TW → Martes+Miércoles)
-- Extracción de bloques y salones
-- Normalización de datos
-
-### APIClient
-Cliente HTTP con reintentos automáticos y rate limiting.
-
-### Funciones Core
-- `getnrcinfo()`: Scrapea un NRC específico
-- `getmateriasinfo()`: Scrapea materias por código
-- `getMonitorias()`: Scrapea monitorías SARA
-
-## 📊 Códigos de Materias
-
-59 códigos disponibles:
-```
-ADM, ALE, AMB, ARQ, BIO, CAS, CBM, CLI, CLT, CMN, CON, CSO, CSV,
-DIG, DIN, DIS, ECA, ECO, EDU, ELP, ENF, EST, ETI, FIL, FIN, FIS,
-FRA, GPY, HIS, HUM, IBA, ICI, IDS, IEL, IEN, IGL, IIN, IME, INV,
-IST, ITA, LEY, LIN, MAT, MDO, MFC, MUS, ODO, PIN, PML, POL, POR,
-PSI, QUI, SCO, SOP, SPB, TCH, GEO
-```
-
-## 🔧 Variables de Entorno
-
-```bash
-export SCRAPPER_API_KEY="tu_api_key"    # Requerida
-export API_URL="http://localhost:8000/api/v1"  # Opcional
-export SCRAPPER_PERIODO="202610"  # Opcional (default CLI: 202610)
-export SCRAPPER_NIVEL="PR"        # Opcional (default CLI: PR)
-```
-
-## 📈 Salidas
-
-### Archivos Generados
-
-Por defecto se guardan en el directorio XDG state (Linux), por ejemplo:
-
-- `~/.local/state/dispoun-scrapper/runs/<run_id>/horarios_YYYYMMDD_HHMMSS.json`
-- `~/.local/state/dispoun-scrapper/runs/<run_id>/stats_YYYYMMDD_HHMMSS.json`
-- `~/.local/state/dispoun-scrapper/runs/<run_id>/run.log`
-
-Puedes cambiarlo con `--output-dir` (CLI) o `OUTPUT_DIR` (scripts).
-
-### Estadísticas
-
-```json
-{
-  "total_nrcs_scrapeados": 85,
-  "total_horarios_generados": 340,
-  "insertados": 280,
-  "actualizados": 60,
-  "errores": 0
-}
-```
-
-## 🔐 Seguridad
-
-- ✅ API key requerida (excepto consulta NRC)
-- ✅ Timeouts configurados
-- ✅ Reintentos automáticos con backoff
-- ✅ Rate limiting
-
-## 🐛 Troubleshooting
-
-### API key inválida
-```bash
-export SCRAPPER_API_KEY="tu_key"
-```
-
-### Códigos inválidos
-```bash
-uv run dispoun-scrapper list-codigos
-```
-
-### Error de conexión
-```bash
-curl http://localhost:8000/api/v1/health
-```
-
----
-
-## 🧪 Desarrollo
-
-```bash
-uv sync --extra dev
 uv run ruff check .
 uv run pytest -q
 ```
 
-## 🤖 CI
-
-El workflow de GitHub Actions corre `ruff` y `pytest` usando `uv`.
-
-**Versión**: 1.0.0
-**Última actualización**: Febrero 11, 2026
+CI (GitHub Actions) corre `ruff` + `pytest` en cada push. Los releases (tags `v*`) generan automáticamente un `.exe` via PyInstaller y lo publican en GitHub Releases.

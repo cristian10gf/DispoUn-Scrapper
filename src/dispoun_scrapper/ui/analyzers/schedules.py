@@ -8,19 +8,8 @@ from typing import Any
 
 import pandas as pd
 
+from .._constants import DIAS_NOMBRES, DIAS_ORDER
 from ..loaders import ScrapperData
-
-DIAS_NOMBRES = {
-    "L": "Lunes",
-    "M": "Martes",
-    "X": "Miércoles",
-    "J": "Jueves",
-    "V": "Viernes",
-    "S": "Sábado",
-    "D": "Domingo",
-}
-
-DIAS_ORDER = {"L": 0, "M": 1, "X": 2, "J": 3, "V": 4, "S": 5, "D": 6}
 
 
 class ScheduleAnalyzer:

@@ -4,8 +4,7 @@ import contextlib
 import json
 import logging
 import time
-from datetime import date, datetime
-from datetime import time as time_type
+from datetime import datetime
 from typing import Any
 
 from ..core import (
@@ -18,17 +17,12 @@ from ..core import (
     getMonitorias,
     getnrcinfo,
 )
+from ..shared.models import HorarioMateria, HorarioSimple, RunStats
 from .api_client import APIClient
 from .config import ScrapperConfig
 from .transformer import DataTransformer
 
 logger = logging.getLogger(__name__)
-
-
-def _serialize_json_value(obj: Any) -> Any:
-    if isinstance(obj, (date, time_type)):
-        return obj.isoformat()
-    return obj
 
 
 class ScrapperAdapter:
@@ -37,15 +31,11 @@ class ScrapperAdapter:
         self.progress = progress
         self.transformer = DataTransformer()
         self._inicio = datetime.now()
-        self.stats: dict[str, Any] = {
-            "total_nrcs_scrapeados": 0,
-            "total_horarios_generados": 0,
-            "total_enviados": 0,
-            "total_errores": 0,
-            "horarios_file": None,
-            "inicio": self._inicio.isoformat(),
-            "fin": None,
-        }
+        self.stats = RunStats(
+            datos_periodo=self.config.datos_periodo,
+            datos_nivel=self.config.datos_nivel,
+            inicio=self._inicio.isoformat(),
+        )
 
         self.config.output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -72,14 +62,14 @@ class ScrapperAdapter:
             )
 
             if nrc_data and nrc_data.get("nrc"):
-                horarios = self.transformer.transform_nrc_horario(nrc_data)
+                horarios = self.transformer.transform_nrc_horario(nrc_data, datos_periodo=self.config.datos_periodo)
                 return {
                     "nrc": nrc_data.get("nrc"),
                     "nombre": nrc_data.get("name"),
                     "codigo": nrc_data.get("classcode"),
                     "profesores": nrc_data.get("teachers", []),
                     "cupos": nrc_data.get("quotas"),
-                    "horarios": horarios,
+                    "horarios": [h.model_dump(mode="json") for h in horarios],
                     "total_horarios": len(horarios),
                 }
 
@@ -88,8 +78,8 @@ class ScrapperAdapter:
             logger.error(f"Error consultando NRC {nrc}: {e}")
             return {"error": str(e)}
 
-    def scrape_materias_por_codigo(self, codigos: list[str]) -> list[dict[str, Any]]:
-        horarios_totales: list[dict[str, Any]] = []
+    def scrape_materias_por_codigo(self, codigos: list[str]) -> list[HorarioMateria]:
+        horarios_totales: list[HorarioMateria] = []
 
         logger.info(f"Scrapeando {len(codigos)} códigos de materias...")
         if self.progress is not None:
@@ -125,8 +115,8 @@ class ScrapperAdapter:
                                 codigo=codigo,
                                 index=idx,
                                 total=len(codigos),
-                                nrcs_total=int(self.stats.get("total_nrcs_scrapeados", 0)),
-                                horarios_total=int(self.stats.get("total_horarios_generados", 0)),
+                                nrcs_total=self.stats.total_nrcs_scrapeados,
+                                horarios_total=self.stats.total_horarios_generados,
                                 elapsed_seconds=time.perf_counter() - codigo_started,
                                 materias_con_horario=0,
                                 materias_total=0,
@@ -141,14 +131,14 @@ class ScrapperAdapter:
                         horarios = self.transformer.transform_materia_horarios(materia)
                         if horarios:
                             horarios_totales.extend(horarios)
-                            self.stats["total_nrcs_scrapeados"] += 1
-                            self.stats["total_horarios_generados"] += len(horarios)
+                            self.stats.total_nrcs_scrapeados += 1
+                            self.stats.total_horarios_generados += len(horarios)
                             materias_procesadas += 1
                     except Exception as e:
                         logger.error(
                             f"Error procesando materia NRC {materia.get('nrc', '?')}: {e}"
                         )
-                        self.stats["total_errores"] += 1
+                        self.stats.total_errores += 1
 
                     if self.progress is not None:
                         with contextlib.suppress(Exception):
@@ -156,8 +146,8 @@ class ScrapperAdapter:
                                 codigo=codigo,
                                 materias_done=materias_done,
                                 materias_total=len(materias_data),
-                                nrcs_total=int(self.stats.get("total_nrcs_scrapeados", 0)),
-                                horarios_total=int(self.stats.get("total_horarios_generados", 0)),
+                                nrcs_total=self.stats.total_nrcs_scrapeados,
+                                horarios_total=self.stats.total_horarios_generados,
                                 elapsed_seconds=elapsed,
                                 current_nrc=current_nrc,
                             )
@@ -172,8 +162,8 @@ class ScrapperAdapter:
                             codigo=codigo,
                             index=idx,
                             total=len(codigos),
-                            nrcs_total=int(self.stats.get("total_nrcs_scrapeados", 0)),
-                            horarios_total=int(self.stats.get("total_horarios_generados", 0)),
+                            nrcs_total=self.stats.total_nrcs_scrapeados,
+                            horarios_total=self.stats.total_horarios_generados,
                             elapsed_seconds=time.perf_counter() - codigo_started,
                             materias_con_horario=materias_procesadas,
                             materias_total=len(materias_data),
@@ -181,12 +171,12 @@ class ScrapperAdapter:
                 time.sleep(0.2)
             except Exception as e:
                 logger.error(f"Error scrapeando código {codigo}: {e}")
-                self.stats["total_errores"] += 1
+                self.stats.total_errores += 1
 
         return horarios_totales
 
-    def scrape_monitorias(self) -> list[dict[str, Any]]:
-        horarios_totales: list[dict[str, Any]] = []
+    def scrape_monitorias(self) -> list[HorarioSimple]:
+        horarios_totales: list[HorarioSimple] = []
         logger.info("Scrapeando monitorías...")
 
         try:
@@ -197,21 +187,21 @@ class ScrapperAdapter:
 
             for done, monitoria in enumerate(monitorias, 1):
                 try:
-                    horarios = self.transformer.transform_monitoria(monitoria)
+                    horarios = self.transformer.transform_monitoria(monitoria, datos_periodo=self.config.datos_periodo)
                     if horarios:
                         horarios_totales.extend(horarios)
-                        self.stats["total_horarios_generados"] += len(horarios)
+                        self.stats.total_horarios_generados += len(horarios)
                 except Exception as e:
                     logger.warning(f"Error transformando monitoría {monitoria.get('ID')}: {e}")
-                    self.stats["total_errores"] += 1
+                    self.stats.total_errores += 1
 
                 if self.progress is not None:
                     with contextlib.suppress(Exception):
                         self.progress.monitoria_done(
                             monitorias_done=done,
                             monitorias_total=len(monitorias),
-                            nrcs_total=int(self.stats.get("total_nrcs_scrapeados", 0)),
-                            horarios_total=int(self.stats.get("total_horarios_generados", 0)),
+                            nrcs_total=self.stats.total_nrcs_scrapeados,
+                            horarios_total=self.stats.total_horarios_generados,
                         )
 
             logger.info(
@@ -219,27 +209,25 @@ class ScrapperAdapter:
             )
         except Exception as e:
             logger.error(f"Error scrapeando monitorías: {e}")
-            self.stats["total_errores"] += 1
+            self.stats.total_errores += 1
 
         return horarios_totales
 
-    def save_horarios_local(self, horarios: list[dict[str, Any]], filename: str | None = None):
+    def save_horarios_local(self, horarios: list[HorarioMateria | HorarioSimple], filename: str | None = None):
         if filename is None:
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             filename = f"horarios_{timestamp}.json"
 
         output_path = self.config.output_dir / filename
 
-        horarios_serializable = [
-            {k: _serialize_json_value(v) for k, v in horario.items()} for horario in horarios
-        ]
+        horarios_serializable = [h.model_dump(mode="json") for h in horarios]
         with output_path.open("w", encoding="utf-8") as f:
             json.dump(horarios_serializable, f, indent=2, ensure_ascii=False)
 
         logger.info(f"Horarios guardados en {output_path}")
         return output_path
 
-    def send_horarios(self, horarios: list[dict[str, Any]]) -> dict[str, Any]:
+    def send_horarios(self, horarios: list[HorarioMateria | HorarioSimple]) -> dict[str, Any]:
         if not horarios:
             return {"success": False, "message": "No hay horarios"}
         if self.client is None:
@@ -260,16 +248,14 @@ class ScrapperAdapter:
             with contextlib.suppress(Exception):
                 self.progress.send_start(
                     total_batches=total_batches,
-                    nrcs_total=int(self.stats.get("total_nrcs_scrapeados", 0)),
+                    nrcs_total=self.stats.total_nrcs_scrapeados,
                     horarios_total=len(horarios),
                 )
 
         for batch_idx, i in enumerate(range(0, len(horarios), batch_size), 1):
             batch = horarios[i : i + batch_size]
             try:
-                batch_serializable = [
-                    {k: _serialize_json_value(v) for k, v in horario.items()} for horario in batch
-                ]
+                batch_serializable = [h.model_dump(mode="json") for h in batch]
 
                 response = self.client.actualizar_horarios(batch_serializable)
                 stats = response.get("stats", {})
@@ -278,20 +264,20 @@ class ScrapperAdapter:
                 stats_consolidadas["actualizados"] += stats.get("actualizados", 0)
                 stats_consolidadas["errores"] += stats.get("errores", 0)
 
-                self.stats["total_enviados"] += stats.get("total_procesados", 0)
+                self.stats.total_enviados += stats.get("total_procesados", 0)
                 time.sleep(0.5)
             except Exception as e:
                 logger.error(f"Error enviando lote {(i // batch_size) + 1}/{total_batches}: {e}")
-                self.stats["total_errores"] += len(batch)
+                self.stats.total_errores += len(batch)
 
             if self.progress is not None:
                 with contextlib.suppress(Exception):
                     self.progress.send_batch_done(
                         batches_done=batch_idx,
                         batches_total=total_batches,
-                        enviados_total=int(self.stats.get("total_enviados", 0)),
-                        errores_total=int(self.stats.get("total_errores", 0)),
-                        nrcs_total=int(self.stats.get("total_nrcs_scrapeados", 0)),
+                        enviados_total=self.stats.total_enviados,
+                        errores_total=self.stats.total_errores,
+                        nrcs_total=self.stats.total_nrcs_scrapeados,
                         horarios_total=len(horarios),
                     )
 
@@ -313,11 +299,11 @@ class ScrapperAdapter:
 
         if self.config.nrc_individual:
             result = self.scrape_nrc_individual(self.config.nrc_individual)
-            self.stats["fin"] = datetime.now().isoformat()
+            self.stats.fin = datetime.now().isoformat()
             self._save_stats()
             return result
 
-        horarios_totales: list[dict[str, Any]] = []
+        horarios_totales: list[HorarioMateria | HorarioSimple] = []
 
         if self.config.codigos_materias:
             horarios_totales.extend(self.scrape_materias_por_codigo(self.config.codigos_materias))
@@ -327,34 +313,33 @@ class ScrapperAdapter:
 
         if self.config.save_local and horarios_totales:
             output_path = self.save_horarios_local(horarios_totales)
-            self.stats["horarios_file"] = str(output_path)
+            self.stats.horarios_file = str(output_path)
 
         if self.config.send_to_api and horarios_totales:
-            stats_api = self.send_horarios(horarios_totales)
-            self.stats.update(stats_api)
+            self.send_horarios(horarios_totales)
 
         if self.progress is not None:
             fin = datetime.now()
             with contextlib.suppress(Exception):
                 self.progress.finalize(
-                    nrcs_total=int(self.stats.get("total_nrcs_scrapeados", 0)),
-                    horarios_total=int(self.stats.get("total_horarios_generados", 0)),
-                    enviados_total=int(self.stats.get("total_enviados", 0)),
-                    errores_total=int(self.stats.get("total_errores", 0)),
+                    nrcs_total=self.stats.total_nrcs_scrapeados,
+                    horarios_total=self.stats.total_horarios_generados,
+                    enviados_total=self.stats.total_enviados,
+                    errores_total=self.stats.total_errores,
                     inicio=self._inicio,
                     fin=fin,
-                    horarios_file=self.stats.get("horarios_file"),
+                    horarios_file=self.stats.horarios_file,
                 )
 
-        self.stats["fin"] = datetime.now().isoformat()
+        self.stats.fin = datetime.now().isoformat()
         self._save_stats()
-        return self.stats
+        return self.stats.model_dump()
 
     def _save_stats(self) -> None:
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         stats_path = self.config.output_dir / f"stats_{timestamp}.json"
         with stats_path.open("w", encoding="utf-8") as f:
-            json.dump(self.stats, f, indent=2, ensure_ascii=False)
+            json.dump(self.stats.model_dump(), f, indent=2, ensure_ascii=False)
             logger.info(f"Estadísticas guardadas en {stats_path}")
 
     def __del__(self):

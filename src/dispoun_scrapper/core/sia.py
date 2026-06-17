@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
 from bs4 import BeautifulSoup, Tag
@@ -9,12 +9,14 @@ from bs4 import BeautifulSoup, Tag
 from .constants import DEFAULT_NIVEL, DEFAULT_PERIODO, URL_ORIGIN
 from .params import build_codigo_params, build_nrc_params
 
+if TYPE_CHECKING:
+    from ..shared.models import NivelAcademico, PeriodoAcademico
 
 def getnrcinfo(
     code: str,
     url_nrcinfo: str,
-    datos_periodo: str = DEFAULT_PERIODO,
-    datos_nivel: str = DEFAULT_NIVEL,
+    datos_periodo: PeriodoAcademico = DEFAULT_PERIODO,
+    datos_nivel: NivelAcademico = DEFAULT_NIVEL,
     *,
     timeout: float = 30.0,
 ) -> dict[str, Any]:
@@ -35,7 +37,9 @@ def getnrcinfo(
     all_p = nrcdiv.find_all("p")
     name = all_p[0].get_text()
     nrc = all_p[2].get_text(separator="|").split("|")[5].strip()
-    quotas = all_p[4].get_text(separator="|").split("|")[3]
+    p4_parts = all_p[4].get_text(separator="|").split("|")
+    matriculados = p4_parts[1].strip() if len(p4_parts) > 1 else ""
+    quotas = p4_parts[3].strip() if len(p4_parts) > 3 else ""
     classcode = all_p[2].get_text(separator="|").split("|")[1].strip()
 
     blocks: list[list[str]] = []
@@ -55,6 +59,7 @@ def getnrcinfo(
         "teachers": teachers,
         "blocks": blocks,
         "quotas": quotas,
+        "matriculados": matriculados,
         "classcode": classcode,
     }
 
@@ -62,8 +67,8 @@ def getnrcinfo(
 def getmateriasinfo(
     code: str,
     url_nrcinfo: str,
-    datos_periodo: str = DEFAULT_PERIODO,
-    datos_nivel: str = DEFAULT_NIVEL,
+    datos_periodo: PeriodoAcademico = DEFAULT_PERIODO,
+    datos_nivel: NivelAcademico = DEFAULT_NIVEL,
     *,
     timeout: float = 30.0,
 ) -> list[dict[str, Any]]:

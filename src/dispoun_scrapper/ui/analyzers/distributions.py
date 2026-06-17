@@ -7,18 +7,8 @@ de clases, salones, bloques y horarios.
 
 import pandas as pd
 
+from .._constants import DIAS_NOMBRES, DIAS_ORDER
 from ..loaders import ScrapperData
-
-DIAS_ORDER = {"L": 0, "M": 1, "X": 2, "J": 3, "V": 4, "S": 5, "D": 6}
-DIAS_NOMBRES = {
-    "L": "Lunes",
-    "M": "Martes",
-    "X": "Miércoles",
-    "J": "Jueves",
-    "V": "Viernes",
-    "S": "Sábado",
-    "D": "Domingo",
-}
 
 
 class DistributionAnalyzer:
@@ -131,17 +121,17 @@ class DistributionAnalyzer:
             nrc_stats.groupby("codigo_conjunto")
             .agg(
                 total_nrcs=("nrc", "count"),
-                cupos_totales=("cupos", "sum"),
-                matriculados_totales=("matriculados", "sum"),
+                disponibles=("cupos", "sum"),
+                matriculados=("matriculados", "sum"),
             )
             .reset_index()
         )
-
+        # `cupos` del SIA = disponibles; capacidad = matriculados + disponibles.
+        stats["capacidad"] = stats["matriculados"] + stats["disponibles"]
         stats["tasa_ocupacion_%"] = (
-            stats["matriculados_totales"] / stats["cupos_totales"].replace(0, 1) * 100
+            stats["matriculados"] / stats["capacidad"].replace(0, 1) * 100
         ).round(1)
-        stats["cupos_disponibles"] = stats["cupos_totales"] - stats["matriculados_totales"]
-        return stats.sort_values("cupos_totales", ascending=False)
+        return stats.sort_values("capacidad", ascending=False)
 
     def get_heatmap_data(self) -> pd.DataFrame:
         df_temp = self.df.copy()

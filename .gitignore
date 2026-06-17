@@ -227,3 +227,8 @@ htmlcov/
 #IA
 .cursor/
 .agents/
+.claude/
+skills-lock.json
+
+# test
+20*

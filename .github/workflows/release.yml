@@ -1,0 +1,31 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - run: uv sync --extra dev
+
+      - run: uv run pyinstaller --onefile --name dispoun-scrapper src/dispoun_scrapper/cli.py
+
+      - name: Create GitHub Release with exe
+        run: |
+          gh release create ${{ github.ref_name }} dist/dispoun-scrapper.exe `
+            --title "${{ github.ref_name }}" `
+            --generate-notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

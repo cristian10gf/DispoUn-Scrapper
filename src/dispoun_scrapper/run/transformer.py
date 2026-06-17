@@ -5,7 +5,9 @@ from datetime import date
 from datetime import time as time_type
 from typing import Any
 
-from ..utils import DiaEspanol, expand_dia_compuesto
+from ..core.constants import DEFAULT_PERIODO
+from ..shared import DiaEspanol, expand_dia_compuesto
+from ..shared.models import HorarioMateria, HorarioSimple
 
 logger = logging.getLogger(__name__)
 
@@ -117,6 +119,13 @@ class DataTransformer:
         return (bloque, salon)
 
     @staticmethod
+    def _dates_from_periodo(periodo: str) -> tuple[date, date]:
+        year = int(periodo[:4])
+        if periodo.endswith("30"):
+            return date(year, 7, 15), date(year, 11, 30)
+        return date(year, 1, 15), date(year, 6, 30)  # semestre 10 o 20
+
+    @staticmethod
     def convert_dia_code(dia_code: str) -> list[DiaEspanol]:
         try:
             return expand_dia_compuesto(dia_code)
@@ -125,8 +134,8 @@ class DataTransformer:
             return []
 
     @staticmethod
-    def transform_materia_horarios(materia_data: dict[str, Any]) -> list[dict[str, Any]]:
-        horarios_api: list[dict[str, Any]] = []
+    def transform_materia_horarios(materia_data: dict[str, Any]) -> list[HorarioMateria]:
+        horarios_api: list[HorarioMateria] = []
 
         nrc = int(materia_data.get("nrc", "") or 0)
         nombre = materia_data.get("nombre", "")
@@ -185,28 +194,28 @@ class DataTransformer:
 
                 for dia_fmt in dias_expandidos:
                     horarios_api.append(
-                        {
-                            "codigo_conjunto": codigo_conjunto,
-                            "id_materia": id_materia,
-                            "nombre_materia": nombre,
-                            "departamento": departamento,
-                            "nivel": nivel,
-                            "nrc": nrc,
-                            "grupo": grupo,
-                            "matriculados": matriculados,
-                            "cupos": cupos,
-                            "modalidad": modalidad,
-                            "nombre_bloque": nombre_bloque,
-                            "nombre_salon": nombre_salon,
-                            "piso": piso,
-                            "profesor": profesor,
-                            "dia": dia_fmt,
-                            "hora_inicio": hora_inicio,
-                            "hora_fin": hora_fin,
-                            "fecha_inicio": fecha_inicio_fmt,
-                            "fecha_fin": fecha_fin_fmt,
-                            "active": True,
-                        }
+                        HorarioMateria(
+                            codigo_conjunto=codigo_conjunto,
+                            id_materia=id_materia,
+                            nombre_materia=nombre,
+                            departamento=departamento,
+                            nivel=nivel,
+                            nrc=nrc,
+                            grupo=grupo,
+                            matriculados=matriculados,
+                            cupos=cupos,
+                            modalidad=modalidad,
+                            nombre_bloque=nombre_bloque,
+                            nombre_salon=nombre_salon,
+                            piso=piso,
+                            profesor=profesor,
+                            dia=dia_fmt,
+                            hora_inicio=hora_inicio,
+                            hora_fin=hora_fin,
+                            fecha_inicio=fecha_inicio_fmt,
+                            fecha_fin=fecha_fin_fmt,
+                            active=True,
+                        )
                     )
 
             except Exception as e:
@@ -220,15 +229,16 @@ class DataTransformer:
         nrc_data: dict[str, Any],
         fecha_inicio: date | None = None,
         fecha_fin: date | None = None,
-    ) -> list[dict[str, Any]]:
+        datos_periodo: str = DEFAULT_PERIODO,
+    ) -> list[HorarioSimple]:
         from ..core import dias as dias_en
 
-        horarios: list[dict[str, Any]] = []
+        horarios: list[HorarioSimple] = []
 
-        if fecha_inicio is None:
-            fecha_inicio = date(2025, 1, 15)
-        if fecha_fin is None:
-            fecha_fin = date(2025, 6, 30)
+        if fecha_inicio is None or fecha_fin is None:
+            fi, ff = DataTransformer._dates_from_periodo(datos_periodo)
+            fecha_inicio = fecha_inicio or fi
+            fecha_fin = fecha_fin or ff
 
         nrc = nrc_data.get("nrc")
         teachers = nrc_data.get("teachers", [])
@@ -264,24 +274,24 @@ class DataTransformer:
 
             for dia_api in dias_expandidos:
                 horarios.append(
-                    {
-                        "profesor": profesor_principal,
-                        "nrc": nrc,
-                        "salon": salon,
-                        "dia": dia_api,
-                        "hora_inicio": hora_inicio,
-                        "hora_fin": hora_fin,
-                        "fecha_inicio": fecha_inicio,
-                        "fecha_fin": fecha_fin,
-                        "active": True,
-                    }
+                    HorarioSimple(
+                        profesor=profesor_principal,
+                        nrc=str(nrc) if nrc is not None else "",
+                        salon=salon,
+                        dia=dia_api,
+                        hora_inicio=hora_inicio,
+                        hora_fin=hora_fin,
+                        fecha_inicio=fecha_inicio,
+                        fecha_fin=fecha_fin,
+                        active=True,
+                    )
                 )
 
         return horarios
 
     @staticmethod
-    def transform_monitoria(monitoria_data: dict[str, Any]) -> list[dict[str, Any]]:
-        horarios: list[dict[str, Any]] = []
+    def transform_monitoria(monitoria_data: dict[str, Any], datos_periodo: str = DEFAULT_PERIODO) -> list[HorarioSimple]:
+        horarios: list[HorarioSimple] = []
         persona_apoyo = monitoria_data.get("Persona_Apoyo", "N/A")
         horarios_raw = monitoria_data.get("Horario", [])
 
@@ -290,8 +300,9 @@ class DataTransformer:
                 dia_es = horario_item.get("dia", "")
                 hora_raw = horario_item.get("hora", "")
                 lugar = horario_item.get("lugar", "N/A")
-                fecha_inicio = horario_item.get("fecha_inicio", "2025-01-15")
-                fecha_fin = horario_item.get("fecha_fin", "2025-06-30")
+                _fi, _ff = DataTransformer._dates_from_periodo(datos_periodo)
+                fecha_inicio = horario_item.get("fecha_inicio") or _fi.isoformat()
+                fecha_fin = horario_item.get("fecha_fin") or _ff.isoformat()
 
                 if " - " not in hora_raw:
                     continue
@@ -300,17 +311,17 @@ class DataTransformer:
                 dia_api = dia_es
 
                 horarios.append(
-                    {
-                        "profesor": persona_apoyo,
-                        "nrc": f"MON-{monitoria_data.get('ID', 'UNKNOWN')}",
-                        "salon": lugar,
-                        "dia": dia_api,
-                        "hora_inicio": DataTransformer.parse_time(hora_inicio_str),
-                        "hora_fin": DataTransformer.parse_time(hora_fin_str),
-                        "fecha_inicio": DataTransformer.parse_date(str(fecha_inicio)),
-                        "fecha_fin": DataTransformer.parse_date(str(fecha_fin)),
-                        "active": True,
-                    }
+                    HorarioSimple(
+                        profesor=persona_apoyo,
+                        nrc=f"MON-{monitoria_data.get('ID', 'UNKNOWN')}",
+                        salon=lugar,
+                        dia=dia_api,
+                        hora_inicio=DataTransformer.parse_time(hora_inicio_str),
+                        hora_fin=DataTransformer.parse_time(hora_fin_str),
+                        fecha_inicio=DataTransformer.parse_date(str(fecha_inicio)),
+                        fecha_fin=DataTransformer.parse_date(str(fecha_fin)),
+                        active=True,
+                    )
                 )
             except Exception as e:
                 logger.warning(f"Error transformando horario de monitoría: {e}")

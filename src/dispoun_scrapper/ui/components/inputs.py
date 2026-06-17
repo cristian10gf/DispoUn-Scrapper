@@ -6,15 +6,7 @@ from datetime import time
 
 import streamlit as st
 
-DIAS = {
-    "L": "Lunes",
-    "M": "Martes",
-    "X": "Miércoles",
-    "J": "Jueves",
-    "V": "Viernes",
-    "S": "Sábado",
-    "D": "Domingo",
-}
+from .._constants import DIAS_NOMBRES as DIAS
 
 
 def search_input(label: str = "Buscar", placeholder: str = "Escribe para buscar...", key: str | None = None) -> str:
