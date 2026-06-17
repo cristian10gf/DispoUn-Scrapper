@@ -34,6 +34,21 @@ DIA_COMPUESTO_MAP: dict[str, list[str]] = {
 }
 
 
+DIA_NOMBRE: dict[str, str] = {
+    "L": "Lunes",
+    "M": "Martes",
+    "X": "Miércoles",
+    "J": "Jueves",
+    "V": "Viernes",
+    "S": "Sábado",
+    "D": "Domingo",
+}
+
+
+def dia_nombre_completo(dia: str) -> str:
+    return DIA_NOMBRE.get(dia.upper(), dia)
+
+
 def convert_single_dia(dia_code: str) -> DiaEspanol:
     dia_normalized = dia_code.strip().upper()
 

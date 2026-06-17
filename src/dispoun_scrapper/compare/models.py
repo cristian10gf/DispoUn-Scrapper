@@ -5,6 +5,7 @@ from pydantic import BaseModel
 
 class VirtualClase(BaseModel):
     nrc: int
+    codigo_materia: str
     nombre_materia: str
     profesor: str
     dia: str
@@ -14,6 +15,7 @@ class VirtualClase(BaseModel):
 
 class NrcVirtual(BaseModel):
     nrc: int
+    codigo_materia: str
     profesor: str
     dia: str
     modalidad: str

@@ -126,6 +126,7 @@ def analizar_virtuales_grupo(
     return [
         VirtualClase(
             nrc=h.nrc,
+            codigo_materia=f"{h.codigo_conjunto}{h.id_materia}",
             nombre_materia=h.nombre_materia,
             profesor=h.profesor,
             dia=h.dia,
@@ -161,6 +162,7 @@ def analizar_virtuales_materia(
         resultado.append(
             NrcVirtual(
                 nrc=h.nrc,
+                codigo_materia=f"{h.codigo_conjunto}{h.id_materia}",
                 profesor=h.profesor,
                 dia=h.dia,
                 modalidad=h.modalidad,
@@ -172,16 +174,18 @@ def analizar_virtuales_materia(
 
 def analizar_tendencia(
     codigo_materia: str,
-    nombre_materia: str,
+    nombre_materia: str | None,
     periodo_base: str,
     nivel: str,
     semestres: int,
     *,
+    modalidad_filtro: str | None = None,
     max_age_hours: float = 24.0,
     force_scrape: bool = False,
 ) -> list[TendenciaPeriodo]:
     grupo, _ = parse_codigo_materia(codigo_materia)
-    nombre_lower = nombre_materia.strip().lower()
+    nombre_lower = nombre_materia.strip().lower() if nombre_materia else None
+    filtro_lower = modalidad_filtro.strip().lower() if modalidad_filtro else None
     resultado: list[TendenciaPeriodo] = []
 
     for periodo in semestres_atras(periodo_base, semestres):
@@ -195,7 +199,15 @@ def analizar_tendencia(
             )
             continue
 
-        coincidencias = [h for h in horarios if nombre_lower in h.nombre_materia.lower()]
+        coincidencias = [h for h in horarios if nombre_lower is None or nombre_lower in h.nombre_materia.lower()]
+        if not coincidencias:
+            continue
+
+        if filtro_lower == "virtual":
+            coincidencias = [h for h in coincidencias if es_virtual(h)]
+        elif filtro_lower == "presencial":
+            coincidencias = [h for h in coincidencias if not es_virtual(h)]
+
         if not coincidencias:
             continue
 
