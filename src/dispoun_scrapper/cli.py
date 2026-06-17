@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import sys
+from importlib.metadata import version
 from pathlib import Path
 from typing import Annotated
 
@@ -15,6 +16,12 @@ app = typer.Typer(add_completion=True, no_args_is_help=True)
 app.add_typer(run_app)
 app.add_typer(compare_app, name="compare")
 app.add_typer(watch_app, name="watch")
+
+
+@app.command("version")
+def show_version() -> None:
+    """Mostrar la versión instalada."""
+    typer.echo(version("dispoun-scrapper"))
 
 
 @app.command("ui")
