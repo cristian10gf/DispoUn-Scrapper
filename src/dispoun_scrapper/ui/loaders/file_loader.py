@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 import pandas as pd
+import streamlit as st
 
 from ...infra.paths import default_runs_dir
 
@@ -110,6 +111,16 @@ class ScrapperData:
         return []
 
 
+@st.cache_data(show_spinner="Cargando datos…")
+def _parse_file(path: str, _mtime: float) -> ScrapperData:
+    # _mtime invalida la caché cuando el archivo cambia.
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    if not isinstance(data, list):
+        raise ValueError("El archivo debe contener una lista de horarios")
+    return ScrapperData(raw_data=deduplicate_records(data), filename=Path(path).name)
+
+
 class DataLoader:
     SUPPORTED_EXTENSIONS: ClassVar[set[str]] = {".json"}
 
@@ -120,13 +131,7 @@ class DataLoader:
             raise FileNotFoundError(f"Archivo no encontrado: {path}")
         if path.suffix.lower() not in cls.SUPPORTED_EXTENSIONS:
             raise ValueError(f"Extensión no soportada: {path.suffix}")
-
-        with path.open(encoding="utf-8") as f:
-            data = json.load(f)
-        if not isinstance(data, list):
-            raise ValueError("El archivo debe contener una lista de horarios")
-        data = deduplicate_records(data)
-        return ScrapperData(raw_data=data, filename=path.name)
+        return _parse_file(str(path), path.stat().st_mtime)
 
     @classmethod
     def load_from_bytes(cls, content: bytes, filename: str) -> ScrapperData:
