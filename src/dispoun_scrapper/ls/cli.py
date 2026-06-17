@@ -104,7 +104,8 @@ def _list_codigo(codigo: str, periodo: str, nivel: str) -> None:
                     prof_counter[p] += 1
         top_profs = ", ".join(p for p, _ in prof_counter.most_common(2)) or "—"
 
-        nrc_str = ", ".join(m.get("nrc", "?") for m in nrcs_list)
+        nrcs = [m.get("nrc", "?") for m in nrcs_list]
+        nrc_str = "\n".join(", ".join(nrcs[i : i + 4]) for i in range(0, len(nrcs), 4))
 
         # Most common modalidad; mark mixed with (*)
         modal_counter: Counter[str] = Counter(
