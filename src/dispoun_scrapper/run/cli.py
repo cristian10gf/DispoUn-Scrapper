@@ -96,10 +96,13 @@ def nrc(
         schedule.add_column("Día")
         schedule.add_column("Hora")
         schedule.add_column("Salón / Lugar")
+        from ..shared.dia_converter import DIA_NOMBRE, DIA_CONVERSION_MAP
         for block in blocks:
-            dia   = block[0] if len(block) > 0 else ""
-            hora  = block[1] if len(block) > 1 else ""
-            salon = block[2] if len(block) > 2 else ""
+            dia_raw = block[0] if len(block) > 0 else ""
+            hora    = block[1] if len(block) > 1 else ""
+            salon   = block[2] if len(block) > 2 else ""
+            dia_esp = DIA_CONVERSION_MAP.get(dia_raw.upper(), dia_raw.upper())
+            dia     = DIA_NOMBRE.get(dia_esp, dia_raw)
             schedule.add_row(dia, hora, salon)
         console.print(schedule)
     else:
