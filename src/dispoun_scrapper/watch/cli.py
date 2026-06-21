@@ -186,7 +186,6 @@ def ocultos(
     from ..compare.service import get_horarios_full
 
     grupo = grupo.upper()
-    console.print(f"Cargando horarios completos {periodo} ({nivel})...")
     horarios = get_horarios_full(periodo, nivel, max_age_hours=max_age, force_scrape=force_scrape)
 
     if not horarios:

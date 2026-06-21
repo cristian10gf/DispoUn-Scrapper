@@ -5,6 +5,8 @@ import re
 from datetime import datetime
 from pathlib import Path
 
+from rich import print as _rprint
+
 from ..core import V2_NRCINFO, getmateriasinfo
 from ..infra.paths import default_runs_dir
 from ..run.transformer import DataTransformer
@@ -36,9 +38,11 @@ def es_virtual(h: HorarioMateria) -> bool:
     )
 
 
-def _find_cached_horarios_path(periodo: PeriodoAcademico, nivel: NivelAcademico, max_age_hours: float) -> Path | None:
+def _find_cached_horarios_path(
+    periodo: PeriodoAcademico, nivel: NivelAcademico, max_age_hours: float
+) -> tuple[Path, float] | None:
     runs_dir = default_runs_dir()
-    candidates: list[tuple[datetime, Path]] = []
+    candidates: list[tuple[datetime, Path, float]] = []
 
     for stats_path in runs_dir.glob("*/stats_*.json"):
         try:
@@ -67,13 +71,13 @@ def _find_cached_horarios_path(periodo: PeriodoAcademico, nivel: NivelAcademico,
 
         horarios_path = Path(horarios_file)
         if horarios_path.exists():
-            candidates.append((fin, horarios_path))
+            candidates.append((fin, horarios_path, age_hours))
 
     if not candidates:
         return None
 
     candidates.sort(key=lambda item: item[0], reverse=True)
-    return candidates[0][1]
+    return candidates[0][1], candidates[0][2]
 
 
 def _load_horarios_materia(path: Path) -> list[HorarioMateria]:
@@ -96,15 +100,18 @@ def get_horarios_grupo(
     force_scrape: bool = False,
 ) -> list[HorarioMateria]:
     if not force_scrape:
-        cached_path = _find_cached_horarios_path(periodo, nivel, max_age_hours)
-        if cached_path is not None:
+        cached = _find_cached_horarios_path(periodo, nivel, max_age_hours)
+        if cached is not None:
+            cached_path, age_hours = cached
             horarios_cache = _load_horarios_materia(cached_path)
             horarios_grupo = [
                 h for h in horarios_cache if h.codigo_conjunto.upper() == grupo.upper()
             ]
             if horarios_grupo:
+                _rprint(f"[dim]cache[/dim] horarios {grupo} {periodo} de hace {age_hours:.1f}h")
                 return horarios_grupo
 
+    _rprint(f"[dim]scrape[/dim] consultando SIA ({grupo} {periodo})...")
     materias_data = getmateriasinfo(grupo, V2_NRCINFO, datos_periodo=periodo, datos_nivel=nivel)
     horarios: list[HorarioMateria] = []
     for materia in materias_data or []:
@@ -279,11 +286,14 @@ def get_horarios_full(
 ) -> list[HorarioMateria]:
     """Devuelve horarios de un run ALL (cache si es reciente y completo, si no scrapea)."""
     if not force_scrape:
-        cached_path = _find_cached_horarios_path(periodo, nivel, max_age_hours)
-        if cached_path is not None:
+        cached = _find_cached_horarios_path(periodo, nivel, max_age_hours)
+        if cached is not None:
+            cached_path, age_hours = cached
             horarios = _load_horarios_materia(cached_path)
             if _is_full_run(horarios):
+                _rprint(f"[dim]cache[/dim] run completo {periodo} de hace {age_hours:.1f}h")
                 return horarios
+    _rprint(f"[dim]scrape[/dim] iniciando run ALL ({periodo})...")
     return _scrape_all_and_save(periodo, nivel)
 
 
