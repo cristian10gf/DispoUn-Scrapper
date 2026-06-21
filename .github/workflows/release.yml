@@ -21,14 +21,14 @@ jobs:
       - run: uv sync --extra dev --extra ui
 
       - run: >
-          uv run pyinstaller --onefile --name dispoun-scrapper
+          uv run pyinstaller --onefile --name dispoun
           --collect-all streamlit
           --collect-all pandas
           src/dispoun_scrapper/cli.py
 
       - name: Create GitHub Release with exe
         run: |
-          gh release create ${{ github.ref_name }} dist/dispoun-scrapper.exe `
+          gh release create ${{ github.ref_name }} dist/dispoun.exe `
             --title "${{ github.ref_name }}" `
             --generate-notes
         env:
