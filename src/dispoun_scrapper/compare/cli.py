@@ -129,7 +129,8 @@ def free(
     nivel: Annotated[NivelAcademico, typer.Option("--nivel", envvar="SCRAPPER_NIVEL")] = "PR",
     max_age: Annotated[float, typer.Option("--max-age", help="Horas máx. de antigüedad de un run ALL reutilizable")] = 168.0,
     force_scrape: Annotated[bool, typer.Option("--force-scrape")] = False,
-    gap: Annotated[int, typer.Option("--gap", help="Salto mínimo entre NRCs para considerarlo un hueco separado")] = 100,
+    gap: Annotated[int, typer.Option("--gap", help="Salto mínimo entre NRCs para considerarlo un hueco separado")] = 10,
+    step: Annotated[int, typer.Option("--step", help="Tamaño máximo de un segmento en la tabla (divide segmentos grandes)")] = 1000,
 ) -> None:
     """Mapa visual de rangos NRC en uso y huecos numéricos (usa o fuerza un run ALL)."""
     from rich.console import Console
@@ -189,17 +190,24 @@ def free(
     table.add_column("NRCs", justify="right")
     table.add_column("Estado")
 
-    for i, (start, end, is_used) in enumerate(segmentos, 1):
-        size = end - start + 1
-        if is_used:
-            lo = bisect.bisect_left(sorted_nrcs, start)
-            hi = bisect.bisect_right(sorted_nrcs, end)
-            nrcs_count = str(hi - lo)
-            status = Text("EN USO", style="bold green")
-        else:
-            nrcs_count = "—"
-            status = Text("LIBRE", style="bold red")
-        table.add_row(str(i), str(start), str(end), str(size), nrcs_count, status)
+    row_num = 0
+    for start, end, is_used in segmentos:
+        # Dividir segmentos grandes en sub-filas de tamaño `step`
+        sub_start = start
+        while sub_start <= end:
+            sub_end = min(sub_start + step - 1, end)
+            size = sub_end - sub_start + 1
+            row_num += 1
+            if is_used:
+                lo = bisect.bisect_left(sorted_nrcs, sub_start)
+                hi = bisect.bisect_right(sorted_nrcs, sub_end)
+                nrcs_count = str(hi - lo)
+                status = Text("EN USO", style="bold green")
+            else:
+                nrcs_count = "—"
+                status = Text("LIBRE", style="bold red")
+            table.add_row(str(row_num), str(sub_start), str(sub_end), str(size), nrcs_count, status)
+            sub_start = sub_end + 1
 
     console.print(table)
 
