@@ -16,7 +16,7 @@ uv run dispoun-scrapper --help
 ### Como herramienta global
 
 ```bash
-uv tool install "dispoun-scrapper @ git+https://github.com/cristian10gf/DispoUn-Scrapper.git@v1.1.4"
+uv tool install "dispoun-scrapper @ git+https://github.com/cristian10gf/DispoUn-Scrapper.git@v1.1.7"
 dispoun-scrapper --help
 ```
 
@@ -45,10 +45,10 @@ src/dispoun_scrapper/
 ├── compare/        # análisis de horarios
 │   ├── models.py       # VirtualClase, NrcVirtual, TendenciaPeriodo
 │   ├── periods.py      # semestres_atras()
-│   ├── service.py      # lógica de análisis (cache-aware)
-│   └── cli.py          # comandos: virtuales-grupo, virtuales-materia, tendencia
+│   ├── service.py      # lógica de análisis (cache-aware, get_horarios_full, calcular_rangos_nrc)
+│   └── cli.py          # comandos: virtuales-grupo, virtuales-materia, tendencia, free
 ├── watch/          # monitoreo en tiempo real
-│   └── cli.py          # comando: free
+│   └── cli.py          # comandos: free, ocultos
 ├── infra/          # infraestructura transversal
 │   ├── logging_utils.py
 │   ├── paths.py        # rutas XDG
@@ -81,18 +81,22 @@ uv run dispoun-scrapper run IST MAT FIS
 # Scrapear todo y enviar
 uv run dispoun-scrapper run ALL --send --api-key $SCRAPPER_API_KEY
 
-# Scrapear con monitorías
+# Scrapear con monitorías adicionales
 uv run dispoun-scrapper run IST --monitorias
 
+# Scrape dedicado de monitorías (tabla: materia, monitor, profesor, salón, día, horario)
+uv run dispoun-scrapper run monitorias
+uv run dispoun-scrapper run monitorias --no-save   # solo mostrar, sin guardar JSON
+
 # Consultar un NRC individual (sin API key)
-uv run dispoun-scrapper nrc 12345
+uv run dispoun-scrapper run nrc 12345
 ```
 
 Opciones comunes: `--periodo`, `--nivel`, `--verbose`, `--output-dir`, `--config`.
 
 ### `compare` — análisis de horarios
 
-No requiere `--api-key`. Reutiliza un run local reciente si coincide en periodo/nivel y no supera `--max-age` horas (default 24 h); si no, hace scrape en caliente.
+No requiere `--api-key`. Reutiliza un run local reciente si coincide en periodo/nivel y no supera `--max-age` horas; si no, hace scrape en caliente.
 
 ```bash
 # Clases virtuales de todo el grupo IST
@@ -105,6 +109,11 @@ uv run dispoun-scrapper compare virtuales-materia ADM11003
 uv run dispoun-scrapper compare tendencia ADM11003 --semestres 4
 uv run dispoun-scrapper compare tendencia ADM11003 --nombre "Contabilidad Financiera" --semestres 4
 
+# Mapa visual de rangos NRC (requiere run ALL; cache de 1 semana)
+uv run dispoun-scrapper compare free
+uv run dispoun-scrapper compare free --gap 500       # solo huecos > 500 NRCs
+uv run dispoun-scrapper compare free --force-scrape  # forzar nuevo run ALL
+
 # Forzar scrape ignorando cache local
 uv run dispoun-scrapper compare virtuales-grupo IST --force-scrape
 
@@ -112,7 +121,7 @@ uv run dispoun-scrapper compare virtuales-grupo IST --force-scrape
 uv run dispoun-scrapper compare virtuales-grupo IST --json
 ```
 
-Las tablas de `compare` muestran código de materia, nombre del día completo y columna de modalidad (virtual/presencial).
+`compare free` muestra un bitmap horizontal (`█` usado / `░` libre) al ancho del terminal y una tabla con los rangos numéricos. Requiere un run ALL previo (o lo ejecuta automáticamente). Cache de 168 h (1 semana) por defecto.
 
 ### `watch` — monitoreo en tiempo real
 
@@ -121,17 +130,24 @@ Consulta el SIA directamente y actualiza la pantalla en vivo. Ctrl+C para salir.
 ```bash
 # Monitorear cupos de un NRC (polling cada 1.5 s)
 uv run dispoun-scrapper watch free 12345
-
-# Cambiar intervalo de polling
 uv run dispoun-scrapper watch free 12345 --timeout 3.0
-
-# Con periodo específico
 uv run dispoun-scrapper watch free 12345 --periodo 202530
 ```
 
-Muestra: nombre de la materia, profesor, horario compacto `(dia hora)`, cupos disponibles
-en color (verde >10, amarillo <10, rojo ≤2) con el delta del último poll (`+1`, `-2`),
-tiempo transcurrido desde el inicio y tiempo desde el último cambio de cupos.
+`watch free` muestra: nombre de la materia, profesor, horario compacto, cupos en color
+(verde >10, amarillo <10, rojo ≤2), delta del último poll y tiempo transcurrido.
+
+```bash
+# Detectar NRCs ocultos/nuevos en el rango de un grupo (requiere run ALL)
+uv run dispoun-scrapper watch ocultos IST
+uv run dispoun-scrapper watch ocultos IST --expand 100   # explorar ±100 NRCs extra
+uv run dispoun-scrapper watch ocultos IST --max-gap 15   # escanear huecos de hasta 15 NRCs
+uv run dispoun-scrapper watch ocultos IST --force-scrape
+```
+
+`watch ocultos` expande el rango conocido del grupo ±50 NRCs, identifica los huecos numéricos
+y consulta NRC por NRC (2 s de delay) los huecos de menos de 10 entradas, reportando
+cualquier NRC activo que no estaba en el dataset.
 
 ### `ui` — interfaz Streamlit
 

@@ -29,10 +29,10 @@ src/dispoun_scrapper/
 ├── compare/                # módulo de análisis de horarios
 │   ├── models.py           # VirtualClase, NrcVirtual, TendenciaPeriodo
 │   ├── periods.py          # semestres_atras()
-│   ├── service.py          # analizar_virtuales_grupo/materia, analizar_tendencia
-│   └── cli.py              # comandos: virtuales-grupo, virtuales-materia, tendencia
+│   ├── service.py          # analizar_virtuales_grupo/materia, analizar_tendencia, get_horarios_full, calcular_rangos_nrc
+│   └── cli.py              # comandos: virtuales-grupo, virtuales-materia, tendencia, free
 ├── watch/                  # módulo de monitoreo en tiempo real
-│   └── cli.py              # comando: free (monitoreo de cupos de un NRC)
+│   └── cli.py              # comandos: free (cupos en tiempo real), ocultos (detectar NRCs ocultos)
 ├── infra/                  # infraestructura transversal
 │   ├── logging_utils.py    # configure_logging()
 │   ├── paths.py            # default_runs_dir(), default_config_file() (XDG)
@@ -57,7 +57,8 @@ uv run pytest -q
 
 ## Notas
 - `dispoun-scrapper run ALL` scrapea todo sin enviar ni monitorias por defecto.
-- `--send` activa el envío a la API (pide api-key si no está en env); `--monitorias` activa el scraping de monitorias.
+- `dispoun-scrapper run monitorias` scrape dedicado de monitorías (tabla materia+monitor+profesor); guarda JSON enriquecido en el directorio XDG.
+- `--send` activa el envío a la API (pide api-key si no está en env); `--monitorias` activa el scraping de monitorias junto con los códigos.
 - `--api-key` solo se requiere/solicita cuando se pasa `--send`.
 - `run COD1 COD2` para códigos específicos; `nrc NRC` no requiere API key.
 - Config por archivo JSON soportada vía `--config` (ver `config/scrapper_config.example.json`).
@@ -92,7 +93,7 @@ Código, Nombre, Profesor(es), NRCs, Modalidad, Cupos. Modalidad marcada con `(*
 
 ## Comandos `compare`
 
-No requieren `--api-key`. Reutilizan un run local reciente si coincide en periodo/nivel y no supera `--max-age` horas (default 24); si no, scrapean en caliente.
+No requieren `--api-key`. Reutilizan un run local reciente si coincide en periodo/nivel y no supera `--max-age` horas; si no, scrapean en caliente.
 
 ```bash
 dispoun-scrapper compare virtuales-grupo IST
@@ -101,6 +102,16 @@ dispoun-scrapper compare tendencia ADM11003 --nombre "Contabilidad Financiera" -
 dispoun-scrapper compare virtuales-grupo IST --force-scrape
 dispoun-scrapper compare virtuales-grupo IST --json
 ```
+
+`compare free` requiere un run ALL (cache 168 h / 1 semana):
+
+```bash
+dispoun-scrapper compare free                    # bitmap NRC + tabla de rangos
+dispoun-scrapper compare free --gap 500          # huecos mínimos de 500 NRCs
+dispoun-scrapper compare free --force-scrape     # forzar nuevo run ALL
+```
+
+Muestra bitmap horizontal (`█` en uso / `░` libre) al ancho del terminal y tabla con inicio, fin, tamaño y NRCs de cada segmento.
 
 ## Comandos `watch`
 Monitorean en tiempo real consultando el SIA directamente.
@@ -114,6 +125,17 @@ dispoun-scrapper watch free 12345 --periodo 202530
 
 `watch free` muestra: nombre de la materia, profesor, horario compacto `(dia hora_inicio-hora_fin)`,
 cupos disponibles en color (verde >10, amarillo <10, rojo ≤2) y el delta respecto al poll anterior (`-- +1`, `-- -2`).
+
+`watch ocultos` detecta NRCs ocultos/nuevos en el espacio numérico de un grupo (requiere run ALL, cache 168 h):
+
+```bash
+dispoun-scrapper watch ocultos IST
+dispoun-scrapper watch ocultos IST --expand 100   # explorar ±100 NRCs extra en los extremos
+dispoun-scrapper watch ocultos IST --max-gap 15   # escanear huecos de hasta 15 NRCs
+dispoun-scrapper watch ocultos IST --force-scrape
+```
+
+Expande el rango conocido del grupo ±50 NRCs, agrupa huecos numéricos, y consulta NRC por NRC (2 s delay) los huecos de `< max-gap` entradas.
 
 ## Flujo de trabajo
 - No TDD por defecto: implementar primero la funcionalidad completa y funcional; escribir tests solo cuando se piden explícitamente.
