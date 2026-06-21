@@ -122,7 +122,8 @@ def run(
     run_dir = (output_dir or default_runs_dir()) / run_id
     configure_logging(verbose=verbose, log_file=run_dir / "run.log")
 
-    resolved_codigos = _parse_codigos(codigos, CODIGOS_MATERIAS)
+    only_monitorias = bool(codigos) and len(codigos) == 1 and codigos[0].upper() == "MONITORIAS"
+    resolved_codigos = None if only_monitorias else _parse_codigos(codigos, CODIGOS_MATERIAS)
 
     if send and not api_key:
         api_key = env("SCRAPPER_API_KEY")
@@ -137,7 +138,7 @@ def run(
         max_retries=max_retries,
         codigos_materias=resolved_codigos,
         nrc_individual=None,
-        scrape_monitorias=monitorias,
+        scrape_monitorias=monitorias or only_monitorias,
         send_to_api=send,
         save_local=not no_save,
         output_dir=run_dir,
@@ -154,4 +155,58 @@ def run(
             logger.warning(f"No se pudo cargar config {config_path}: {e}")
 
     adapter = ScrapperAdapter(base)
+
+    if only_monitorias:
+        from ..core import URL_MONITORIAS, getMonitorias
+        from ..infra.tables import print_table
+
+        typer.echo("Scrapeando monitorias...")
+        data = getMonitorias(URL_MONITORIAS)
+
+        if not data:
+            typer.echo("No se encontraron monitorias.")
+            return
+
+        if not no_save:
+            run_dir.mkdir(parents=True, exist_ok=True)
+            out = run_dir / f"monitorias_{run_id}.json"
+            out.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+            typer.echo(f"Guardado en {out}")
+
+        _dias_full = {
+            "L": "Lunes", "M": "Martes", "X": "Miercoles",
+            "J": "Jueves", "V": "Viernes", "S": "Sabado", "D": "Domingo",
+        }
+
+        def _fmt_hora(h: str) -> str:
+            parts = [p.strip() for p in h.split(" - ")]
+            return " - ".join(f"{p[:2]}:{p[2:]}" if len(p) == 4 and p.isdigit() else p for p in parts)
+
+        rows = []
+        for item in data:
+            materias = item.get("Materias") or []
+            asignaturas = item.get("Asignaturas") or []
+            monitor = item.get("Persona_Apoyo", "N/A")
+            profesores = item.get("Profesores", "N/A")
+            materia_str = " / ".join(
+                f"{c} {n}".strip() for c, n in zip(materias, asignaturas, strict=False) if c or n
+            ) or item.get("Nombre_Grupo", "")
+
+            for horario in item.get("Horario") or []:
+                rows.append([
+                    materia_str,
+                    monitor,
+                    profesores,
+                    horario.get("lugar", ""),
+                    _dias_full.get(horario.get("dia", ""), horario.get("dia", "")),
+                    _fmt_hora(horario.get("hora", "")),
+                ])
+
+        print_table(
+            f"Monitorías — {periodo}",
+            ["Materia", "Monitor", "Profesor", "Salón", "Día", "Horario"],
+            rows,
+        )
+        return
+
     _run_with_progress(adapter, use_progress=not verbose)
