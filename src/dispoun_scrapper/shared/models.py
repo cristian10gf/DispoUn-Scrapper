@@ -11,6 +11,7 @@ NivelAcademico = Literal["PR", "PG", "EC"]
 
 # ponytail: agregar valor si SIA introduce modalidades nuevas.
 Modalidad = Literal[
+    "Bimodal (Hyflex)",
     "Estrato 0",
     "Hibrida",
     "Laboratorio",
