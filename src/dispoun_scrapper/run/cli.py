@@ -54,41 +54,57 @@ def nrc(
     nrc_code: Annotated[int, typer.Argument(help="NRC a consultar")],
     periodo: Annotated[str, typer.Option("--periodo", envvar="SCRAPPER_PERIODO", callback=_validate_periodo)] = DEFAULT_PERIODO,
     nivel: Annotated[NivelAcademico, typer.Option("--nivel", envvar="SCRAPPER_NIVEL")] = "PR",
-    verbose: Annotated[bool, typer.Option("--verbose")] = False,
-    output_dir: Annotated[Path | None, typer.Option("--output-dir")] = None,
-    config: Annotated[Path | None, typer.Option("--config")] = None,
 ) -> None:
-    """Consultar un NRC individual (no envía a API)."""
-    from . import ScrapperAdapter, ScrapperConfig
+    """Consultar información completa de un NRC individual."""
+    from rich.console import Console
+    from rich.panel import Panel
+    from rich.table import Table
+    from rich.text import Text
 
-    run_id = _now_id()
-    run_dir = (output_dir or default_runs_dir()) / run_id
-    configure_logging(verbose=verbose, log_file=run_dir / "run.log")
+    from ..core import URL_NRCINFO, getnrcinfo
 
-    base = ScrapperConfig(
-        api_url="http://localhost:8000/api/v1",
-        api_key=None,
-        nrc_individual=nrc_code,
-        codigos_materias=None,
-        scrape_monitorias=False,
-        send_to_api=False,
-        save_local=True,
-        output_dir=run_dir,
-        datos_periodo=periodo,
-        datos_nivel=nivel,
-    )
+    console = Console()
 
-    config_path = resolve_default_config_path(config)
-    if config_path is not None:
-        try:
-            file_cfg = load_json_file(config_path)
-            base = apply_overrides(base, file_cfg)
-        except Exception as e:
-            logger.warning(f"No se pudo cargar config {config_path}: {e}")
+    try:
+        data = getnrcinfo(str(nrc_code), URL_NRCINFO, datos_periodo=periodo, datos_nivel=nivel)
+    except Exception as e:
+        typer.echo(f"Error consultando NRC {nrc_code}: {e}", err=True)
+        raise typer.Exit(1) from e
 
-    adapter = ScrapperAdapter(base)
-    result = adapter.run()
-    typer.echo(json.dumps(result, indent=2, ensure_ascii=False, default=str))
+    if not data.get("nrc"):
+        typer.echo(f"NRC {nrc_code} no encontrado para {periodo} ({nivel}).", err=True)
+        raise typer.Exit(1)
+
+    teachers = data.get("teachers") or []
+    blocks = data.get("blocks") or []
+
+    # Panel de información general
+    info = Table.grid(padding=(0, 2))
+    info.add_column(style="dim")
+    info.add_column()
+    info.add_row("Código",      data.get("classcode", ""))
+    info.add_row("NRC",         str(data.get("nrc", nrc_code)))
+    info.add_row("Periodo",     f"{periodo} ({nivel})")
+    info.add_row("Cupos",       str(data.get("quotas", "")))
+    info.add_row("Matriculados",str(data.get("matriculados", "")))
+    info.add_row("Profesor(es)","\n".join(t.strip() for t in teachers if t.strip()) or "N/A")
+
+    console.print(Panel(info, title=f"[bold cyan]{data.get('name', '').strip()}[/bold cyan]", border_style="cyan"))
+
+    # Tabla de horarios
+    if blocks:
+        schedule = Table(title="Horario", show_lines=True)
+        schedule.add_column("Día")
+        schedule.add_column("Hora")
+        schedule.add_column("Salón / Lugar")
+        for block in blocks:
+            dia   = block[0] if len(block) > 0 else ""
+            hora  = block[1] if len(block) > 1 else ""
+            salon = block[2] if len(block) > 2 else ""
+            schedule.add_row(dia, hora, salon)
+        console.print(schedule)
+    else:
+        console.print("[dim]Sin bloques de horario registrados.[/dim]")
 
 
 @app.command("run")
