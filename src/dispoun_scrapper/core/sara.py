@@ -116,10 +116,35 @@ def parse_horario(raw_html: str | None) -> list[dict[str, str]]:
     return horarios_list
 
 
+_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+    "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "es-CO,es;q=0.9,en-US;q=0.8,en;q=0.7",
+    "Accept-Encoding": "gzip, deflate, br",
+    "Connection": "keep-alive",
+    "Referer": "https://sara.uninorte.edu.co/portal2/",
+    "Origin": "https://sara.uninorte.edu.co",
+    "Sec-Fetch-Dest": "empty",
+    "Sec-Fetch-Mode": "cors",
+    "Sec-Fetch-Site": "same-origin",
+    "Sec-Ch-Ua": '"Chromium";v="124", "Google Chrome";v="124", "Not-A.Brand";v="99"',
+    "Sec-Ch-Ua-Mobile": "?0",
+    "Sec-Ch-Ua-Platform": '"Windows"',
+}
+
+
 def getMonitorias(url_monitorias: str, *, timeout: float = 30.0) -> list[dict[str, Any]]:
-    response = httpx.get(url_monitorias, timeout=timeout)
+    response = httpx.get(url_monitorias, timeout=timeout, headers=_HEADERS, follow_redirects=False)
+    if response.status_code in (301, 302, 303, 307, 308):
+        raise RuntimeError(
+            f"SARA bloqueó la solicitud ({response.status_code}). "
+            "El endpoint está protegido por bot detection (Radware). Intenta de nuevo más tarde."
+        )
     response.raise_for_status()
-    data = response.json()
+    try:
+        data = response.json()
+    except Exception as exc:
+        raise RuntimeError("SARA no devolvió JSON válido. Puede estar bloqueado por bot detection.") from exc
 
     processed_data: list[dict[str, Any]] = []
     for item in data.get("Grupos", []):
