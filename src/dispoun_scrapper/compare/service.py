@@ -226,3 +226,97 @@ def analizar_tendencia(
         )
 
     return resultado
+
+
+def _is_full_run(horarios: list[HorarioMateria]) -> bool:
+    from ..core.constants import CODIGOS_MATERIAS
+    unique = {h.codigo_conjunto for h in horarios}
+    return len(unique) >= len(CODIGOS_MATERIAS) * 0.8
+
+
+def _scrape_all_and_save(periodo: str, nivel: str) -> list[HorarioMateria]:
+    from datetime import datetime
+
+    from ..core.constants import CODIGOS_MATERIAS
+    from ..infra.paths import default_runs_dir
+    from ..infra.progress import try_create_rich_reporter
+    from ..run.adapter import ScrapperAdapter
+    from ..run.config import ScrapperConfig
+
+    run_dir = default_runs_dir() / datetime.now().strftime("%Y%m%d_%H%M%S")
+    config = ScrapperConfig(
+        api_url="http://localhost:8000/api/v1",
+        api_key=None,
+        codigos_materias=list(CODIGOS_MATERIAS),
+        nrc_individual=None,
+        scrape_monitorias=False,
+        send_to_api=False,
+        save_local=True,
+        output_dir=run_dir,
+        datos_periodo=periodo,
+        datos_nivel=nivel,
+    )
+    adapter = ScrapperAdapter(config)
+    reporter = try_create_rich_reporter()
+    if reporter is not None:
+        with reporter:  # type: ignore[attr-defined]
+            adapter.progress = reporter  # type: ignore[assignment]
+            adapter.run()
+    else:
+        adapter.run()
+
+    if adapter.stats.horarios_file:
+        return _load_horarios_materia(Path(adapter.stats.horarios_file))
+    return []
+
+
+def get_horarios_full(
+    periodo: str,
+    nivel: str,
+    *,
+    max_age_hours: float = 24.0,
+    force_scrape: bool = False,
+) -> list[HorarioMateria]:
+    """Devuelve horarios de un run ALL (cache si es reciente y completo, si no scrapea)."""
+    if not force_scrape:
+        cached_path = _find_cached_horarios_path(periodo, nivel, max_age_hours)
+        if cached_path is not None:
+            horarios = _load_horarios_materia(cached_path)
+            if _is_full_run(horarios):
+                return horarios
+    return _scrape_all_and_save(periodo, nivel)
+
+
+def calcular_rangos_nrc(
+    nrcs: list[int],
+    gap_threshold: int = 100,
+) -> list[tuple[int, int, bool]]:
+    """Devuelve (inicio, fin, en_uso) para bloques y huecos del espacio NRC.
+
+    Gaps <= gap_threshold se fusionan con el bloque adyacente.
+    """
+    if not nrcs:
+        return []
+
+    sorted_nrcs = sorted(set(nrcs))
+
+    # Agrupar NRCs consecutivos donde el salto <= gap_threshold
+    groups: list[tuple[int, int]] = []
+    g_start = g_end = sorted_nrcs[0]
+    for nrc in sorted_nrcs[1:]:
+        if nrc - g_end <= gap_threshold:
+            g_end = nrc
+        else:
+            groups.append((g_start, g_end))
+            g_start = g_end = nrc
+    groups.append((g_start, g_end))
+
+    # Intercalar bloques usados con huecos
+    result: list[tuple[int, int, bool]] = [(groups[0][0], groups[0][1], True)]
+    for i in range(1, len(groups)):
+        prev_end = groups[i - 1][1]
+        curr_start = groups[i][0]
+        result.append((prev_end + 1, curr_start - 1, False))
+        result.append((curr_start, groups[i][1], True))
+
+    return result

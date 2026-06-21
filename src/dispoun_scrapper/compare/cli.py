@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import bisect
 import json
 from typing import Annotated
 
@@ -119,4 +120,92 @@ def tendencia(
         f"Tendencia - {titulo}",
         ["Periodo", "Días", "Modalidad", "Profesores"],
         [[r.periodo, ", ".join(dia_nombre_completo(d) for d in r.dias), r.modalidad, ", ".join(r.profesores)] for r in resultados],
+    )
+
+
+@app.command("free")
+def free(
+    periodo: Annotated[str, typer.Option("--periodo", envvar="SCRAPPER_PERIODO", callback=validate_periodo)] = DEFAULT_PERIODO,
+    nivel: Annotated[NivelAcademico, typer.Option("--nivel", envvar="SCRAPPER_NIVEL")] = "PR",
+    max_age: Annotated[float, typer.Option("--max-age", help="Horas máx. de antigüedad de un run ALL reutilizable")] = 168.0,
+    force_scrape: Annotated[bool, typer.Option("--force-scrape")] = False,
+    gap: Annotated[int, typer.Option("--gap", help="Salto mínimo entre NRCs para considerarlo un hueco separado")] = 100,
+) -> None:
+    """Mapa visual de rangos NRC en uso y huecos numéricos (usa o fuerza un run ALL)."""
+    from rich.console import Console
+    from rich.table import Table
+    from rich.text import Text
+
+    from .service import calcular_rangos_nrc, get_horarios_full
+
+    console = Console()
+    typer.echo(f"Cargando horarios {periodo} ({nivel})...")
+    horarios = get_horarios_full(periodo, nivel, max_age_hours=max_age, force_scrape=force_scrape)
+
+    if not horarios:
+        typer.echo("No se encontraron horarios.")
+        return
+
+    nrcs = [h.nrc for h in horarios]
+    segmentos = calcular_rangos_nrc(nrcs, gap_threshold=gap)
+
+    min_nrc = segmentos[0][0]
+    max_nrc = segmentos[-1][1]
+    total_range = max_nrc - min_nrc + 1
+
+    # Bitmap horizontal
+    bar_width = min(console.width - 4, 120)
+    label_l, label_r = str(min_nrc), str(max_nrc)
+    pad = max(bar_width - len(label_l) - len(label_r), 1)
+
+    header = Text()
+    header.append(f"  {label_l}", style="dim")
+    header.append("─" * pad, style="dim")
+    header.append(label_r, style="dim")
+
+    bar = Text("  ")
+    for col in range(bar_width):
+        col_start = min_nrc + int(col * total_range / bar_width)
+        col_end = min_nrc + int((col + 1) * total_range / bar_width) - 1
+        used = any(
+            s <= col_end and e >= col_start and is_used
+            for s, e, is_used in segmentos
+        )
+        bar.append("█" if used else "░", style="bold green" if used else "red dim")
+
+    console.print()
+    console.print(header)
+    console.print(bar)
+    console.print(Text(f"  █ En uso  ░ Libre  (--gap {gap})", style="dim"))
+    console.print()
+
+    # Tabla de rangos
+    sorted_nrcs = sorted(set(nrcs))
+    table = Table(title=f"Rangos NRC · {periodo} ({nivel})", show_lines=False)
+    table.add_column("#", style="dim", width=4, justify="right")
+    table.add_column("Inicio", justify="right")
+    table.add_column("Fin", justify="right")
+    table.add_column("Tamaño", justify="right")
+    table.add_column("NRCs", justify="right")
+    table.add_column("Estado")
+
+    for i, (start, end, is_used) in enumerate(segmentos, 1):
+        size = end - start + 1
+        if is_used:
+            lo = bisect.bisect_left(sorted_nrcs, start)
+            hi = bisect.bisect_right(sorted_nrcs, end)
+            nrcs_count = str(hi - lo)
+            status = Text("EN USO", style="bold green")
+        else:
+            nrcs_count = "—"
+            status = Text("LIBRE", style="bold red")
+        table.add_row(str(i), str(start), str(end), str(size), nrcs_count, status)
+
+    console.print(table)
+
+    used_blocks = sum(1 for _, _, u in segmentos if u)
+    free_blocks = len(segmentos) - used_blocks
+    console.print(
+        f"\n  {used_blocks} bloques en uso · {free_blocks} huecos · {len(sorted_nrcs)} NRCs únicos",
+        style="dim",
     )
