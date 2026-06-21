@@ -96,7 +96,6 @@ def nrc(
         schedule.add_column("Día")
         schedule.add_column("Hora")
         schedule.add_column("Salón / Lugar")
-        from datetime import datetime
         from ..shared.dia_converter import DIA_CONVERSION_MAP, DIA_NOMBRE
 
         def _fmt_hora(hora_str: str) -> str:
