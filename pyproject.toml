@@ -30,7 +30,7 @@ dev = [
     "ruff>=0.1.0",
 ]
 all = [
-    "dispoun-scrapper[ui,dev]",
+    "dispoun[ui,dev]",
 ]
 
 [project.scripts]

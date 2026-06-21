@@ -218,8 +218,8 @@ wheels = [
 ]
 
 [[package]]
-name = "dispoun-scrapper"
-version = "1.1.4"
+name = "dispoun"
+version = "1.1.9"
 source = { editable = "." }
 dependencies = [
     { name = "beautifulsoup4" },
@@ -256,7 +256,7 @@ ui = [
 requires-dist = [
     { name = "beautifulsoup4", specifier = ">=4.12.0" },
     { name = "black", marker = "extra == 'dev'", specifier = ">=24.0.0" },
-    { name = "dispoun-scrapper", extras = ["ui", "dev"], marker = "extra == 'all'" },
+    { name = "dispoun", extras = ["ui", "dev"], marker = "extra == 'all'" },
     { name = "httpx", specifier = ">=0.27.0" },
     { name = "isort", marker = "extra == 'dev'", specifier = ">=5.13.0" },
     { name = "lxml", specifier = ">=5.0.0" },
