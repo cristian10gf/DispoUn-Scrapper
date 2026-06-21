@@ -60,7 +60,7 @@ uv run pytest -q
 - `dispoun run monitorias` scrape dedicado de monitorías (tabla materia+monitor+profesor); guarda JSON enriquecido en el directorio XDG.
 - `--send` activa el envío a la API (pide api-key si no está en env); `--monitorias` activa el scraping de monitorias junto con los códigos.
 - `--api-key` solo se requiere/solicita cuando se pasa `--send`.
-- `run COD1 COD2` para códigos específicos; `nrc NRC` no requiere API key.
+- `run COD1 COD2` para códigos específicos; `dispoun nrc NRC` consulta un NRC individual (no requiere API key, muestra panel Rich con horario completo).
 - Config por archivo JSON soportada vía `--config` (ver `config/scrapper_config.example.json`).
 - Salidas por defecto en directorio XDG state (`~/.local/state/dispoun/runs/<run_id>/`): `horarios_*.json`, `stats_*.json`, `run.log`.
 - CI (`.github/workflows/ci.yml`) corre `ruff` + `pytest` vía `uv`.

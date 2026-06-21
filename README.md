@@ -16,7 +16,7 @@ uv run dispoun --help
 ### Como herramienta global
 
 ```bash
-uv tool install "dispoun @ git+https://github.com/cristian10gf/DispoUn-Scrapper.git@v1.1.9"
+uv tool install "dispoun @ git+https://github.com/cristian10gf/DispoUn-Scrapper.git@v1.2.0"
 dispoun --help
 ```
 
@@ -89,7 +89,7 @@ uv run dispoun run monitorias
 uv run dispoun run monitorias --no-save   # solo mostrar, sin guardar JSON
 
 # Consultar un NRC individual (sin API key)
-uv run dispoun run nrc 12345
+uv run dispoun nrc 12345
 ```
 
 Opciones comunes: `--periodo`, `--nivel`, `--verbose`, `--output-dir`, `--config`.
