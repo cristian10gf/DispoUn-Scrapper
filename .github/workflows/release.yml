@@ -17,11 +17,18 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
+          python-version: "3.12"
 
-      - run: uv sync --extra dev --extra ui
+      - uses: actions/cache@v4
+        with:
+          path: build/
+          key: pyinstaller-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+          restore-keys: pyinstaller-${{ runner.os }}-
+
+      - run: uv sync --extra ui --extra build --frozen
 
       - run: >
-          uv run pyinstaller --onefile --name dispoun
+          uv run pyinstaller --onefile --name dispoun --noupx
           --collect-all streamlit
           --collect-all pandas
           src/dispoun_scrapper/cli.py

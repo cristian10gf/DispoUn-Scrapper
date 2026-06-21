@@ -240,10 +240,12 @@ all = [
     { name = "ruff" },
     { name = "streamlit" },
 ]
+build = [
+    { name = "pyinstaller" },
+]
 dev = [
     { name = "black" },
     { name = "isort" },
-    { name = "pyinstaller" },
     { name = "pytest" },
     { name = "ruff" },
 ]
@@ -256,20 +258,20 @@ ui = [
 requires-dist = [
     { name = "beautifulsoup4", specifier = ">=4.12.0" },
     { name = "black", marker = "extra == 'dev'", specifier = ">=26.3.1" },
-    { name = "dispoun", extras = ["ui", "dev"], marker = "extra == 'all'" },
+    { name = "dispoun", extras = ["ui", "dev", "build"], marker = "extra == 'all'" },
     { name = "httpx", specifier = ">=0.27.0" },
     { name = "isort", marker = "extra == 'dev'", specifier = ">=5.13.0" },
     { name = "lxml", specifier = ">=6.1.0" },
     { name = "pandas", marker = "extra == 'ui'", specifier = ">=2.2.0" },
     { name = "platformdirs", specifier = ">=4.2.0" },
     { name = "pydantic", specifier = ">=2.13.4" },
-    { name = "pyinstaller", marker = "extra == 'dev'", specifier = ">=6.0.0" },
+    { name = "pyinstaller", marker = "extra == 'build'", specifier = ">=6.0.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=9.0.3" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.1.0" },
     { name = "streamlit", marker = "extra == 'ui'", specifier = ">=1.58.0" },
     { name = "typer", specifier = ">=0.12.0" },
 ]
-provides-extras = ["ui", "dev", "all"]
+provides-extras = ["ui", "dev", "build", "all"]
 
 [[package]]
 name = "gitdb"
