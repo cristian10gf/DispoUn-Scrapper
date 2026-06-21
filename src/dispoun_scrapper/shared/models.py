@@ -9,18 +9,7 @@ from .dia_converter import DiaEspanol
 
 NivelAcademico = Literal["PR", "PG", "EC"]
 
-# ponytail: agregar valor si SIA introduce modalidades nuevas.
-Modalidad = Literal[
-    "Bimodal (Hyflex)",
-    "Estrato 0",
-    "Hibrida",
-    "Laboratorio",
-    "Practica de Campo",
-    "Presencial",
-    "Semipresencial (Blended)",
-    "Teoria",
-    "Virtual",
-]
+Modalidad = str  # valores abiertos: el SIA introduce nuevas modalidades sin previo aviso
 
 PeriodoAcademico = Annotated[str, Field(pattern=r"^\d{4}(10|20|30)$")]
 
