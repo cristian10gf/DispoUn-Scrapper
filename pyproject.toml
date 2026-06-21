@@ -1,5 +1,5 @@
 [project]
-name = "dispoun-scrapper"
+name = "dispoun"
 version = "1.1.8"
 description = "Scrapper de horarios del sistema SIA-UN para DispoUn API"
 readme = "README.md"
