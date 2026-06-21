@@ -1,6 +1,6 @@
 [project]
 name = "dispoun"
-version = "1.2.0"
+version = "1.2.1"
 description = "Scrapper de horarios del sistema SIA-UN para DispoUn API"
 readme = "README.md"
 requires-python = ">=3.12"

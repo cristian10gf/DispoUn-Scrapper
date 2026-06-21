@@ -16,7 +16,7 @@ uv run dispoun --help
 ### Como herramienta global
 
 ```bash
-uv tool install "dispoun @ git+https://github.com/cristian10gf/DispoUn-Scrapper.git@v1.2.0"
+uv tool install "dispoun @ git+https://github.com/cristian10gf/DispoUn-Scrapper.git@v1.2.1"
 dispoun --help
 ```
 
