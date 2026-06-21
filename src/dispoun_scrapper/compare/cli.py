@@ -152,32 +152,38 @@ def free(
 
     min_nrc = segmentos[0][0]
     max_nrc = segmentos[-1][1]
-    total_range = max_nrc - min_nrc + 1
 
-    # Bitmap horizontal
+    # Bitmap horizontal — una línea por cada sección de `step` NRCs
     bar_width = min(console.width - 4, 120)
-    label_l, label_r = str(min_nrc), str(max_nrc)
-    pad = max(bar_width - len(label_l) - len(label_r), 1)
-
-    header = Text()
-    header.append(f"  {label_l}", style="dim")
-    header.append("─" * pad, style="dim")
-    header.append(label_r, style="dim")
-
-    bar = Text("  ")
-    for col in range(bar_width):
-        col_start = min_nrc + int(col * total_range / bar_width)
-        col_end = min_nrc + int((col + 1) * total_range / bar_width) - 1
-        used = any(
-            s <= col_end and e >= col_start and is_used
-            for s, e, is_used in segmentos
-        )
-        bar.append("█" if used else "░", style="bold green" if used else "red dim")
-
     console.print()
-    console.print(header)
-    console.print(bar)
-    console.print(Text(f"  █ En uso  ░ Libre  (--gap {gap})", style="dim"))
+    section_start = min_nrc
+    while section_start <= max_nrc:
+        section_end = min(section_start + step - 1, max_nrc)
+        section_range = section_end - section_start + 1
+
+        label_l = str(section_start)
+        label_r = str(section_end)
+        pad = max(bar_width - len(label_l) - len(label_r), 1)
+        header = Text()
+        header.append(f"  {label_l}", style="dim")
+        header.append("─" * pad, style="dim")
+        header.append(label_r, style="dim")
+
+        bar = Text("  ")
+        for col in range(bar_width):
+            col_start = section_start + int(col * section_range / bar_width)
+            col_end = section_start + int((col + 1) * section_range / bar_width) - 1
+            used = any(
+                s <= col_end and e >= col_start and is_used
+                for s, e, is_used in segmentos
+            )
+            bar.append("█" if used else "░", style="bold green" if used else "red dim")
+
+        console.print(header)
+        console.print(bar)
+        section_start = section_end + 1
+
+    console.print(Text(f"  █ En uso  ░ Libre  (--gap {gap}  --step {step})", style="dim"))
     console.print()
 
     # Tabla de rangos
@@ -190,24 +196,17 @@ def free(
     table.add_column("NRCs", justify="right")
     table.add_column("Estado")
 
-    row_num = 0
-    for start, end, is_used in segmentos:
-        # Dividir segmentos grandes en sub-filas de tamaño `step`
-        sub_start = start
-        while sub_start <= end:
-            sub_end = min(sub_start + step - 1, end)
-            size = sub_end - sub_start + 1
-            row_num += 1
-            if is_used:
-                lo = bisect.bisect_left(sorted_nrcs, sub_start)
-                hi = bisect.bisect_right(sorted_nrcs, sub_end)
-                nrcs_count = str(hi - lo)
-                status = Text("EN USO", style="bold green")
-            else:
-                nrcs_count = "—"
-                status = Text("LIBRE", style="bold red")
-            table.add_row(str(row_num), str(sub_start), str(sub_end), str(size), nrcs_count, status)
-            sub_start = sub_end + 1
+    for i, (start, end, is_used) in enumerate(segmentos, 1):
+        size = end - start + 1
+        if is_used:
+            lo = bisect.bisect_left(sorted_nrcs, start)
+            hi = bisect.bisect_right(sorted_nrcs, end)
+            nrcs_count = str(hi - lo)
+            status = Text("EN USO", style="bold green")
+        else:
+            nrcs_count = "—"
+            status = Text("LIBRE", style="bold red")
+        table.add_row(str(i), str(start), str(end), str(size), nrcs_count, status)
 
     console.print(table)
 
