@@ -96,14 +96,27 @@ def nrc(
         schedule.add_column("Día")
         schedule.add_column("Hora")
         schedule.add_column("Salón / Lugar")
-        from ..shared.dia_converter import DIA_NOMBRE, DIA_CONVERSION_MAP
+        from datetime import datetime
+        from ..shared.dia_converter import DIA_CONVERSION_MAP, DIA_NOMBRE
+
+        def _fmt_hora(hora_str: str) -> str:
+            parts = [p.strip() for p in hora_str.split(" - ")]
+            result = []
+            for p in parts:
+                try:
+                    t = datetime.strptime(p, "%H%M")
+                    result.append(f"{p[:2]}:{p[2:]} ({t.strftime('%I:%M %p').lstrip('0')})")
+                except Exception:
+                    result.append(p)
+            return " - ".join(result)
+
         for block in blocks:
             dia_raw = block[0] if len(block) > 0 else ""
             hora    = block[1] if len(block) > 1 else ""
             salon   = block[2] if len(block) > 2 else ""
             dia_esp = DIA_CONVERSION_MAP.get(dia_raw.upper(), dia_raw.upper())
             dia     = DIA_NOMBRE.get(dia_esp, dia_raw)
-            schedule.add_row(dia, hora, salon)
+            schedule.add_row(dia, _fmt_hora(hora), salon)
         console.print(schedule)
     else:
         console.print("[dim]Sin bloques de horario registrados.[/dim]")
