@@ -4,7 +4,7 @@ Scraper de horarios del sistema SIA-UN (Universidad Nacional) que envía datos a
 
 ## Stack
 - Python >=3.12, gestor `uv` (no pip/poetry directo)
-- CLI con Typer (`dispoun-scrapper`), HTTP con `httpx`, parseo HTML con `beautifulsoup4`+`lxml`
+- CLI con Typer (`dispoun` — entry point), HTTP con `httpx`, parseo HTML con `beautifulsoup4`+`lxml`
 - Pydantic v2 para modelos y validación en la frontera CLI
 - UI opcional con Streamlit + pandas (extra `ui`)
 - Dev: pytest, ruff, black, isort, pyinstaller (extra `dev`)
@@ -50,19 +50,19 @@ config/scrapper_config.example.json  # plantilla de configuración
 ```bash
 uv sync                      # instalar deps
 uv sync --extra dev           # + herramientas dev
-uv run dispoun-scrapper --help
+uv run dispoun --help
 uv run ruff check .
 uv run pytest -q
 ```
 
 ## Notas
-- `dispoun-scrapper run ALL` scrapea todo sin enviar ni monitorias por defecto.
-- `dispoun-scrapper run monitorias` scrape dedicado de monitorías (tabla materia+monitor+profesor); guarda JSON enriquecido en el directorio XDG.
+- `dispoun run ALL` scrapea todo sin enviar ni monitorias por defecto.
+- `dispoun run monitorias` scrape dedicado de monitorías (tabla materia+monitor+profesor); guarda JSON enriquecido en el directorio XDG.
 - `--send` activa el envío a la API (pide api-key si no está en env); `--monitorias` activa el scraping de monitorias junto con los códigos.
 - `--api-key` solo se requiere/solicita cuando se pasa `--send`.
 - `run COD1 COD2` para códigos específicos; `nrc NRC` no requiere API key.
 - Config por archivo JSON soportada vía `--config` (ver `config/scrapper_config.example.json`).
-- Salidas por defecto en directorio XDG state (`~/.local/state/dispoun-scrapper/runs/<run_id>/`): `horarios_*.json`, `stats_*.json`, `run.log`.
+- Salidas por defecto en directorio XDG state (`~/.local/state/dispoun/runs/<run_id>/`): `horarios_*.json`, `stats_*.json`, `run.log`.
 - CI (`.github/workflows/ci.yml`) corre `ruff` + `pytest` vía `uv`.
 - No usar `[tool.hatch.build.targets.wheel].sources` — los paquetes quedan en la raíz (ver comentario en `pyproject.toml`).
 - `--periodo` valida formato `AAAA(10|20|30)` en la CLI; `--nivel` acepta solo `PR`, `PG`, `EC`.
@@ -81,11 +81,11 @@ Listan información del SIA sin requerir `--api-key`. Scrape en caliente directo
 
 ```bash
 # Listar todos los códigos disponibles (tabla 6 columnas)
-dispoun-scrapper ls
+dispoun ls
 
 # Ver materias, NRCs, profesor más común y modalidad de un código
-dispoun-scrapper ls IST
-dispoun-scrapper ls IST --periodo 202530 --nivel PG
+dispoun ls IST
+dispoun ls IST --periodo 202530 --nivel PG
 ```
 
 `ls CODIGO` muestra tabla agrupada por código de materia (ej: `IST 1234`) con columnas:
@@ -96,19 +96,19 @@ Código, Nombre, Profesor(es), NRCs, Modalidad, Cupos. Modalidad marcada con `(*
 No requieren `--api-key`. Reutilizan un run local reciente si coincide en periodo/nivel y no supera `--max-age` horas; si no, scrapean en caliente.
 
 ```bash
-dispoun-scrapper compare virtuales-grupo IST
-dispoun-scrapper compare virtuales-materia ADM11003
-dispoun-scrapper compare tendencia ADM11003 --nombre "Contabilidad Financiera" --semestres 4
-dispoun-scrapper compare virtuales-grupo IST --force-scrape
-dispoun-scrapper compare virtuales-grupo IST --json
+dispoun compare virtuales-grupo IST
+dispoun compare virtuales-materia ADM11003
+dispoun compare tendencia ADM11003 --nombre "Contabilidad Financiera" --semestres 4
+dispoun compare virtuales-grupo IST --force-scrape
+dispoun compare virtuales-grupo IST --json
 ```
 
 `compare free` requiere un run ALL (cache 168 h / 1 semana):
 
 ```bash
-dispoun-scrapper compare free                    # bitmap NRC + tabla de rangos
-dispoun-scrapper compare free --gap 500          # huecos mínimos de 500 NRCs
-dispoun-scrapper compare free --force-scrape     # forzar nuevo run ALL
+dispoun compare free                    # bitmap NRC + tabla de rangos
+dispoun compare free --gap 500          # huecos mínimos de 500 NRCs
+dispoun compare free --force-scrape     # forzar nuevo run ALL
 ```
 
 Muestra bitmap horizontal (`█` en uso / `░` libre) al ancho del terminal y tabla con inicio, fin, tamaño y NRCs de cada segmento.
@@ -118,9 +118,9 @@ Monitorean en tiempo real consultando el SIA directamente.
 
 ```bash
 # Monitorear cupos de un NRC (Ctrl+C para salir)
-dispoun-scrapper watch free 12345
-dispoun-scrapper watch free 12345 --timeout 3.0
-dispoun-scrapper watch free 12345 --periodo 202530
+dispoun watch free 12345
+dispoun watch free 12345 --timeout 3.0
+dispoun watch free 12345 --periodo 202530
 ```
 
 `watch free` muestra: nombre de la materia, profesor, horario compacto `(dia hora_inicio-hora_fin)`,
@@ -129,10 +129,10 @@ cupos disponibles en color (verde >10, amarillo <10, rojo ≤2) y el delta respe
 `watch ocultos` detecta NRCs ocultos/nuevos en el espacio numérico de un grupo (requiere run ALL, cache 168 h):
 
 ```bash
-dispoun-scrapper watch ocultos IST
-dispoun-scrapper watch ocultos IST --expand 100   # explorar ±100 NRCs extra en los extremos
-dispoun-scrapper watch ocultos IST --max-gap 15   # escanear huecos de hasta 15 NRCs
-dispoun-scrapper watch ocultos IST --force-scrape
+dispoun watch ocultos IST
+dispoun watch ocultos IST --expand 100   # explorar ±100 NRCs extra en los extremos
+dispoun watch ocultos IST --max-gap 15   # escanear huecos de hasta 15 NRCs
+dispoun watch ocultos IST --force-scrape
 ```
 
 Expande el rango conocido del grupo ±50 NRCs, agrupa huecos numéricos, y consulta NRC por NRC (2 s delay) los huecos de `< max-gap` entradas.
