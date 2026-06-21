@@ -18,13 +18,13 @@ from .watch.cli import app as watch_app
 
 console = Console()
 
-_VERSION = version("dispoun-scrapper")
+_VERSION = version("dispoun")
 
 
 def _version_callback(value: bool) -> None:
     if value:
         v = Text()
-        v.append("dispoun-scrapper ", style="bold cyan")
+        v.append("dispoun ", style="bold cyan")
         v.append(f"v{_VERSION}", style="bold green")
         console.print(v)
         raise typer.Exit()
@@ -54,7 +54,7 @@ def main(
         console.print(
             Panel.fit(
                 "\n".join([
-                    "[bold cyan]dispoun-scrapper[/bold cyan] [green]v" + _VERSION + "[/green]",
+                    "[bold cyan]dispoun[/bold cyan] [green]v" + _VERSION + "[/green]",
                     "",
                     "  [bold]run[/bold]      Scrapear horarios del SIA-UN",
                     "  [bold]ls[/bold]       Listar materias y NRCs por código",
