@@ -130,7 +130,8 @@ class DataTransformer:
         try:
             return expand_dia_compuesto(dia_code)
         except ValueError as e:
-            logger.error(f"Error convirtiendo código de día '{dia_code}': {e}")
+            level = logger.debug if not dia_code.strip() else logger.warning
+            level(f"Error convirtiendo código de día '{dia_code}': {e}")
             return []
 
     @staticmethod
