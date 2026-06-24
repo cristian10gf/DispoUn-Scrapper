@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from .cli import app
+from dispoun_scrapper.cli import app
 
 
 def main() -> None:
