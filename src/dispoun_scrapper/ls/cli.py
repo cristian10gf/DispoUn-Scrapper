@@ -172,13 +172,21 @@ def _fmt_hora(hora_str: str) -> str:
 
 def _nrc_horarios_str(nrc: dict) -> str:
     """Une los horarios de un NRC como 'Día HH:MM-HH:MM (lugar)' uno por línea."""
-    from ..shared.dia_converter import DIA_NOMBRE
+    from ..shared.dia_converter import DIA_NOMBRE, expand_dia_compuesto
 
     horarios = nrc.get("horarios") or []
     lines: list[str] = []
     for h in horarios:
-        dia = (h.get("dia") or "").strip().upper()
-        dia_full = DIA_NOMBRE.get(dia, dia)
+        dia_raw = (h.get("dia") or "").strip()
+        # Expand compound codes (e.g. MWF, MTWRF) into individual days and
+        # convert to full Spanish names. Fall back to the raw code on error.
+        try:
+            dias = expand_dia_compuesto(dia_raw)
+            dia_names = [DIA_NOMBRE.get(d, d) for d in dias]
+            dia_full = " / ".join(dia_names)
+        except Exception:
+            dia = dia_raw.upper()
+            dia_full = DIA_NOMBRE.get(dia, dia)
         hora = _fmt_hora(h.get("hora", ""))
         lugar = (h.get("lugar") or "").strip()
         lines.append(f"{dia_full} {hora}" + (f" ({lugar})" if lugar else ""))
